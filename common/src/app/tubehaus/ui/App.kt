@@ -987,7 +987,12 @@ private fun OpeningIntro(app: AppState) {
     val leave = remember { Animatable(0f) }
     var gone by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (app.platform.weak) {
+        // Perfect Tube: what the opening did goes to the player's Diagnóstico (it was seen only as the finished mark)
+        val scale = coroutineContext[androidx.compose.ui.MotionDurationScale]?.scaleFactor ?: 1f
+        val began = Sys.nowMs()
+        PlayerLog.note("abertura: começou (TV fraca: ${app.platform.weak && app.platform.tv}, escala das animações do Android: $scale)")
+        // only a small TV stick skips it (a phone's heap of 256 MB counted as weak too, and only saw the finished mark)
+        if (app.platform.weak && app.platform.tv) {
             // a small TV stick: everything at once and a short fade
             build.snapTo(1f); word.snapTo(1f)
             delay(400); leave.animateTo(1f, tween(250))
@@ -1003,6 +1008,7 @@ private fun OpeningIntro(app: AppState) {
                 onTime = if (now - last < FRAME_LATE_NS) onTime + 1 else 0
                 last = now
             }
+            PlayerLog.note("abertura: quadros no tempo após ${(last - first) / 1_000_000} ms")
             launch { glow.animateTo(1f, tween(900, easing = Motion.out)) }
             launch { delay(700); word.animateTo(1f, tween(380, easing = Motion.out)) }
             build.animateTo(1f, tween(1100, easing = androidx.compose.animation.core.LinearEasing))
@@ -1010,6 +1016,7 @@ private fun OpeningIntro(app: AppState) {
             delay(300)
             leave.animateTo(1f, tween(320, easing = Motion.standard))
         }
+        PlayerLog.note("abertura: terminou em ${Sys.nowMs() - began} ms")
         introDone = true
         gone = true
     }

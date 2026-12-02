@@ -167,9 +167,12 @@ fun rememberVideoTint(v: app.tubehaus.engine.Video?, base: Color = androidx.comp
  */
 @Composable
 fun rememberPictureGlass(app: AppState, v: app.tubehaus.engine.Video?): Color {
+    // both asked for every time, never one inside an expression: a composable called only some of the time from an
+    // elvis left Compose's record of the page wrong, and the Shorts page, reused as it scrolls, crashed on it
+    val face = rememberBannerAccent(v?.avatar)
+    val picture = rememberBannerAccent(v?.thumb)
     if (!app.store.settings.value.glass) return Color(0x80000000)
-    val seed = rememberBannerAccent(v?.avatar) ?: rememberBannerAccent(v?.thumb) ?: accent
-    return androidx.compose.ui.graphics.lerp(Color(0xFF101014), seed, 0.22f).copy(alpha = 0.6f)
+    return androidx.compose.ui.graphics.lerp(Color(0xFF101014), face ?: picture ?: accent, 0.22f).copy(alpha = 0.6f)
 }
 
 /** the thin light rim of a panel over the picture */
