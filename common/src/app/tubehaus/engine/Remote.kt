@@ -3,6 +3,9 @@ package app.tubehaus.engine
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.concurrent.Volatile
 
+/** the Perfect Tube fork: its releases are this app's updates (the YouTube client list still comes from TubeHaus) */
+const val FORK_URL = "https://github.com/workcellTec/Perfect-Tube"
+
 /**
  * The app's one look outside YouTube, at most once a day and only when the setting is on:
  * GitHub, for two public files. Nothing about the user is sent.
@@ -14,13 +17,15 @@ import kotlin.concurrent.Volatile
  */
 object Remote {
     private const val CLIENTS_URL = "https://raw.githubusercontent.com/biolend83/tubehaus/android-app/clients.json"
-    private const val RELEASES_URL = "https://api.github.com/repos/biolend83/tubehaus/releases?per_page=30"
+    private const val RELEASES_URL = "https://api.github.com/repos/workcellTec/Perfect-Tube/releases?per_page=30"
     /** the daily engine check sends its CI token: without one GitHub allows 60 requests an hour per address,
      *  and WARP's shared addresses run out of them */
     var githubToken: String? = null
     private fun ghHeaders() = mapOf("Accept" to "application/vnd.github+json") +
         (githubToken?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap())
     const val DAY = 86_400_000L
+    /** the fork's release tags (perfect-v2.5.0.12); TubeHaus's own app-v tags start its desktop builds */
+    const val RELEASE_TAG = "perfect-v"
 
     /** where the last good client list is kept; set by the app */
     @Volatile var clientsFile: okio.Path? = null
@@ -65,7 +70,7 @@ object Remote {
     data class Notes(val version: String, val lines: List<String>)
 
     /** the releases of [tag]'s line on GitHub, newest first, with what each one changed; null when GitHub can't be reached */
-    suspend fun releaseNotes(tag: String = "app-v"): List<Notes>? {
+    suspend fun releaseNotes(tag: String = RELEASE_TAG): List<Notes>? {
         val text = runCatching { Net.get(RELEASES_URL, ghHeaders()) }.getOrNull() ?: return null
         val list = runCatching { parse(text).arr }.getOrNull() ?: return null
         return list.filter { it.at("draft").bool.not() && it.at("tag_name").str?.startsWith(tag) == true }
@@ -81,7 +86,7 @@ object Remote {
      */
     fun whatsNew(body: String): List<String> {
         val lines = body.replace("\r", "").lines()
-        val start = lines.indexOfFirst { it.trimStart().startsWith("#") && it.contains("What's new", ignoreCase = true) }
+        val start = lines.indexOfFirst { it.trimStart().startsWith("#") && (it.contains("What's new", ignoreCase = true) || it.contains("Novidades", ignoreCase = true)) }
         if (start < 0) return emptyList()
         val out = mutableListOf<String>()
         for (raw in lines.drop(start + 1)) {
@@ -130,11 +135,11 @@ object Remote {
         val v = best.at("tag_name").str!!.removePrefix(tag)
         if (version(v) <= version(current)) return null
         val file = pick?.let { p -> best.at("assets").arr.firstOrNull { it.at("name").str?.let(p) == true }?.at("browser_download_url").str }
-        return Release(v, best.at("html_url").str ?: "https://github.com/biolend83/tubehaus/releases", file, whatsNew(best.at("body").str ?: ""))
+        return Release(v, best.at("html_url").str ?: "$FORK_URL/releases", file, whatsNew(best.at("body").str ?: ""))
     }
 
-    /** "0.3.10" → comparable, so 0.3.10 sorts after 0.3.9 */
+    /** "0.3.10" → comparable, so 0.3.10 sorts after 0.3.9; a fourth part is the fork's build number (2.5.0.12) */
     private fun version(v: String): Long =
-        v.split('.').take(3).map { it.takeWhile(Char::isDigit).toLongOrNull() ?: 0 }
-            .let { p -> (p.getOrElse(0) { 0 } shl 32) + (p.getOrElse(1) { 0 } shl 16) + p.getOrElse(2) { 0 } }
+        v.split('.').take(4).map { it.takeWhile(Char::isDigit).toLongOrNull() ?: 0 }
+            .let { p -> (p.getOrElse(0) { 0 } shl 48) + (p.getOrElse(1) { 0 } shl 32) + (p.getOrElse(2) { 0 } shl 16) + p.getOrElse(3) { 0 } }
 }

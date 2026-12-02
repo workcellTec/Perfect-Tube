@@ -1,0 +1,111 @@
+name: Perfect Tube APK
+
+# Build do Perfect Tube (fork pessoal do TubeHaus) a cada push na branch perfect-tube.
+# - Assina com a chave fixa dos Secrets PERFECT_TUBE_KEYSTORE_BASE64 e PERFECT_TUBE_KEYSTORE_PASSWORD
+#   (alias opcional em PERFECT_TUBE_KEY_ALIAS), para cada build instalar por cima da anterior.
+#   Sem esses Secrets, usa a chave de debug guardada no cache do Actions (aviso no log).
+# - Publica o APK com nome fixo na release "latest" (link direto sempre igual) e cria a release
+#   perfect-v<versão>, que o "Procurar atualizações" do app lê. Guarda as 5 últimas.
+# - Tags perfect-v, nunca app-v: as app-v disparam o build.yml do TubeHaus (Windows, Mac e Linux).
+
+on:
+  push:
+    branches: [perfect-tube]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: perfect-tube-apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Chave de debug (reserva)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: perfect-tube-debug-key-v1
+
+      - name: Chave de assinatura fixa
+        env:
+          KEYSTORE_B64: ${{ secrets.PERFECT_TUBE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.PERFECT_TUBE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PERFECT_TUBE_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/perfect-tube.jks"
+            {
+              echo "TUBEHAUS_KEYSTORE=$RUNNER_TEMP/perfect-tube.jks"
+              echo "TUBEHAUS_KEYSTORE_PASSWORD=$KEYSTORE_PASS"
+              echo "TUBEHAUS_KEY_ALIAS=${KEY_ALIAS:-perfecttube}"
+            } >> "$GITHUB_ENV"
+            echo "Usando a chave fixa do Perfect Tube."
+          else
+            echo "::warning::Secrets PERFECT_TUBE_KEYSTORE_BASE64/PERFECT_TUBE_KEYSTORE_PASSWORD ausentes: APK assinado com a chave de debug do cache."
+          fi
+
+      - name: Versão
+        id: version
+        run: |
+          base=$(sed -n 's/^app.version=//p' gradle.properties)
+          code=$(sed -n 's/^app.versionCode=//p' gradle.properties)
+          name="$base.$GITHUB_RUN_NUMBER"
+          # versionCode sempre crescente: o do TubeHaus × 10000 + o número da build
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$((code * 10000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+          # a versão que o app mostra e compara nas atualizações
+          sed -i "s/^const val VERSION = \".*\"/const val VERSION = \"$name\"/" common/src/app/tubehaus/ui/SettingsScreen.kt
+          grep -q "^const val VERSION = \"$name\"" common/src/app/tubehaus/ui/SettingsScreen.kt || { echo "::error::VERSION não encontrado em SettingsScreen.kt"; exit 1; }
+
+      - name: Compilar APK
+        run: |
+          ./gradlew --no-daemon :android:assembleRelease \
+            -Papp.version=${{ steps.version.outputs.name }} -Papp.versionCode=${{ steps.version.outputs.code }}
+          apk=$(find android/build/outputs/apk/release -name '*.apk' | head -n 1)
+          [ -n "$apk" ] || { echo "::error::Nenhum APK gerado"; exit 1; }
+          cp "$apk" "PerfectTube-${{ steps.version.outputs.name }}.apk"
+          cp "$apk" PerfectTube.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: perfect-tube-apk
+          path: PerfectTube-*.apk
+          if-no-files-found: error
+
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          # notas: o título de cada commit deste push (sem o push, o último commit)
+          changes=$(jq -r '.commits[]?.message | split("\n")[0]' "$GITHUB_EVENT_PATH" | sed 's/^/- /')
+          [ -n "$changes" ] || changes="- $(git log -1 --pretty=%s)"
+          printf '### Novidades\n%s\n' "$changes" > notes.md
+
+          gh release view latest >/dev/null 2>&1 || gh release create latest --prerelease \
+            --title "Perfect Tube (última build)" --notes "Build automática da branch perfect-tube." --target "$GITHUB_SHA"
+          gh release upload latest PerfectTube.apk --clobber
+          gh release edit latest --notes "Build automática da branch perfect-tube. Versão $VERSION."
+
+          # release da versão: o atualizador do app procura aqui (um único .apk por release)
+          gh release create "perfect-v$VERSION" "PerfectTube-$VERSION.apk" --target "$GITHUB_SHA" \
+            --title "Perfect Tube $VERSION" --notes-file notes.md
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("perfect-v"))] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' \
+            | while read -r old; do gh release delete "$old" --yes --cleanup-tag || true; done
+
+          echo "APK: https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/PerfectTube.apk" | tee -a "$GITHUB_STEP_SUMMARY"

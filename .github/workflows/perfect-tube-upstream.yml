@@ -1,0 +1,42 @@
+name: Verificar versão nova do TubeHaus
+
+# Toda segunda às 9h (Brasília) compara a versão em que o Perfect Tube se baseia com a da branch
+# android-app do TubeHaus. Se houver versão nova, abre uma issue com o roteiro do PERFECT-TUBE.md.
+# Com as Issues desligadas no fork, a execução falha com o aviso (o GitHub manda e-mail).
+# Agendamentos só rodam na branch padrão do repositório: ela precisa ser a perfect-tube.
+
+on:
+  schedule:
+    - cron: '0 12 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: perfect-tube
+
+      - name: Comparar versões
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ours=$(sed -n 's/^app.version=//p' gradle.properties)
+          theirs=$(curl -fsSL https://raw.githubusercontent.com/biolend83/tubehaus/android-app/gradle.properties | sed -n 's/^app.version=//p')
+          [ -n "$theirs" ] || { echo "::error::Não consegui ler a versão do TubeHaus"; exit 1; }
+          echo "Perfect Tube baseado no TubeHaus $ours; TubeHaus (android-app) em $theirs." | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$ours" = "$theirs" ] && exit 0
+
+          title="TubeHaus $theirs disponível"
+          body="O TubeHaus lançou a versão $theirs (o Perfect Tube está na $ours). Para atualizar, siga o roteiro do arquivo PERFECT-TUBE.md, seção \"Atualizar a partir do TubeHaus\"."
+          if ! open=$(gh issue list --state open --search "$title in:title" --json number --jq length 2>/dev/null); then
+            echo "::error::$title. $body"
+            exit 1
+          fi
+          [ "$open" = "0" ] && gh issue create --title "$title" --body "$body"
+          echo "Aviso: $title" >> "$GITHUB_STEP_SUMMARY"

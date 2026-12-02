@@ -50,7 +50,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -214,7 +218,6 @@ fun App(app: AppState) {
                         app.fillSubInfo()
                         app.sync.refreshSoon()
                         app.whatsNewAfterUpdate()
-                        app.inviteToDiscordSoon()
                         // at start, and every hour for a window left open (Android also asks each time
                         // the app comes back to the front: MainActivity.onStart)
                         while (true) { app.checkForUpdates(); kotlinx.coroutines.delay(3_600_000) }
@@ -230,7 +233,6 @@ fun App(app: AppState) {
                     if (app.casting.picking) CastDialog(app)
                     app.whatsNew?.let { WhatsNewDialog(app, it) }
                     app.reminder?.let { ReminderDialog(app, it) }
-                    if (app.discord) DiscordDialog(app)
                     if (!app.extra) SmartDownloads(app)
                     if (!app.extra) SleepWatch(app)
                     app.offline.asking?.let { OfflineDialog(app, it) }
@@ -687,24 +689,62 @@ private fun FullscreenWatch(app: AppState) {
 /** true when full screen can show the comments beside the video (a wide screen, a video with comments) */
 val LocalSideComments = compositionLocalOf { false }
 
-/** The TubeHaus mark (web/y/icon.svg): a teal house with an arched door and a play triangle in it */
+/**
+ * The Perfect Tube mark: three stacked rounded plates (as in Perfect Music), the front one dark with a play
+ * button and a progress bar. It takes the theme's accent, so it changes with the chosen look and colours.
+ */
 @Composable
-fun HouseMark(modifier: Modifier = Modifier) {
-    val house = remember { PathParser().parsePathString("M72 244 256 82l184 162h-42v184H114V244z").toPath() }
-    val door = remember { PathParser().parsePathString("M204 428V312a52 52 0 0 1 104 0v116z").toPath() }
-    val play = remember { PathParser().parsePathString("m226 286 58 26-58 26z").toPath() }
+fun PerfectTubeMark(modifier: Modifier = Modifier) {
+    val color = accent
+    val tones = remember(color) { MarkTones(color) }
+    val play = remember { PathParser().parsePathString("M158 196 L158 266 L216 231 Z").toPath() }
     Canvas(modifier) {
-        // the house spans x 72..440, y 82..428 of the 512 grid
-        val s = minOf(size.width / 368f, size.height / 346f)
+        // the plates fill x 60..360, y 70..370 of their 300 grid
+        val s = minOf(size.width, size.height) / 300f
         withTransform({
-            translate((size.width - 368f * s) / 2f, (size.height - 346f * s) / 2f)
+            translate((size.width - 300f * s) / 2f, (size.height - 300f * s) / 2f)
             scale(s, s, pivot = Offset.Zero)
-            translate(-72f, -82f)
+            translate(-60f, -70f)
         }) {
-            drawPath(house, Color(0xFF2DD4BF))
-            drawPath(door, Color(0xFF14283F))
-            drawPath(play, Color.White)
+            drawRoundRect(tones.back, Offset(130f, 80f), Size(215f, 215f), CornerRadius(56f))
+            drawRoundRect(tones.mid, Offset(102f, 112f), Size(213f, 213f), CornerRadius(56f))
+            drawRoundRect(MarkPlate, Offset(75f, 148f), Size(210f, 207f), CornerRadius(54f))
+            drawRoundRect(color, Offset(75f, 148f), Size(210f, 207f), CornerRadius(54f), style = Stroke(7f))
+            drawPath(play, color)
+            drawPath(play, color, style = Stroke(14f, join = StrokeJoin.Round))
+            drawRoundRect(tones.track, Offset(104f, 303f), Size(152f, 10f), CornerRadius(5f))
+            drawRoundRect(color, Offset(104f, 303f), Size(92f, 10f), CornerRadius(5f))
+            drawCircle(tones.light, 12f, Offset(196f, 308f))
         }
+    }
+}
+
+private val MarkPlate = Color(0xFF19191C)
+
+/** the mark's plates and bar: the accent's hue at fixed lightness, darker for the plates behind */
+private class MarkTones(accent: Color) {
+    val back: Color
+    val mid: Color
+    val light: Color
+    val track: Color
+
+    init {
+        val max = maxOf(accent.red, accent.green, accent.blue)
+        val min = minOf(accent.red, accent.green, accent.blue)
+        val d = max - min
+        val l = (max + min) / 2f
+        val sat = if (d == 0f) 0f else d / (1f - kotlin.math.abs(2f * l - 1f))
+        val hue = when {
+            d == 0f -> 0f
+            max == accent.red -> 60f * ((accent.green - accent.blue) / d).mod(6f)
+            max == accent.green -> 60f * ((accent.blue - accent.red) / d + 2f)
+            else -> 60f * ((accent.red - accent.green) / d + 4f)
+        }.coerceIn(0f, 360f)
+        fun tone(satScale: Float, lightness: Float) = Color.hsl(hue, (sat * satScale).coerceIn(0f, 1f), lightness)
+        back = tone(0.66f, 0.19f)
+        mid = tone(0.88f, 0.38f)
+        light = tone(1f, 0.72f)
+        track = tone(0.62f, 0.30f)
     }
 }
 
@@ -712,14 +752,14 @@ fun HouseMark(modifier: Modifier = Modifier) {
 private var introDone = false
 
 /**
- * The opening, like a film studio's: the house drops in big in the middle with a glow behind it, then
+ * The opening, like a film studio's: the mark drops in big in the middle with a glow behind it, then
  * moves aside as the name slides out from behind it letter by letter, holds a beat, and the whole mark
  * rushes toward you and fades into the page (already loading underneath). About a second and a half.
  */
 @Composable
 private fun OpeningIntro(app: AppState) {
     if (introDone) return
-    val word = "TubeHaus"
+    val word = APP_NAME
     val mark = remember { Animatable(0f) }
     val slide = remember { Animatable(0f) }
     val letters = remember { List(word.length) { Animatable(0f) } }
@@ -735,7 +775,7 @@ private fun OpeningIntro(app: AppState) {
         } else {
             launch { glow.animateTo(1f, tween(700, easing = Motion.out)) }
             mark.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 260f))
-            // the house steps aside while the letters come out from behind it, one after another
+            // the mark steps aside while the letters come out from behind it, one after another
             launch { slide.animateTo(1f, tween(520, easing = Motion.emphasizedIn)) }
             letters.forEachIndexed { i, a ->
                 launch { delay(i * 45L); a.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f)) }
@@ -748,7 +788,6 @@ private fun OpeningIntro(app: AppState) {
     }
     if (gone) return
     val c = MaterialTheme.colorScheme
-    val accent = Color(0xFF2FD3B8)
     Box(
         Modifier.fillMaxSize().graphicsLayer { alpha = (1f - zoom.value * 1.25f).coerceIn(0f, 1f) }.background(c.background)
             // nothing under it takes a tap while it shows
@@ -760,14 +799,14 @@ private fun OpeningIntro(app: AppState) {
             .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.35f), Color.Transparent))))
         Row(
             Modifier.graphicsLayer {
-                // centred on the house alone at first, on the whole name once it is out; then the rush forward
+                // centred on the mark alone at first, on the whole name once it is out; then the rush forward
                 translationX = (1f - slide.value) * wordW / 2
                 val k = 1f + 5f * zoom.value * zoom.value
                 scaleX = k; scaleY = k
             },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HouseMark(Modifier.zIndex(1f).size(width = 64.dp, height = 54.dp).graphicsLayer {
+            PerfectTubeMark(Modifier.zIndex(1f).size(60.dp).graphicsLayer {
                 val k = 2.2f - 1.2f * mark.value; scaleX = k; scaleY = k; alpha = mark.value.coerceIn(0f, 1f)
             })
             Row(Modifier.padding(start = 12.dp).onSizeChanged { wordW = it.width.toFloat() }) {
@@ -775,7 +814,7 @@ private fun OpeningIntro(app: AppState) {
                     val a = letters[i]
                     Text(ch.toString(), Modifier.graphicsLayer {
                         alpha = a.value.coerceIn(0f, 1f)
-                        // each letter slides out from the house's side
+                        // each letter slides out from the mark's side
                         translationX = -(i + 1) * 18.dp.toPx() * (1f - a.value)
                     }, fontWeight = FontWeight.ExtraBold, fontSize = 40.sp, letterSpacing = (-1.4).sp, color = c.onBackground)
                 }
@@ -787,14 +826,14 @@ private fun OpeningIntro(app: AppState) {
 @Composable
 fun Logo(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        // the computer: the house on its dark rounded square, as the app's icon in the taskbar and on the .exe
+        // the computer: the mark on its dark rounded square, as the app's icon in the taskbar and on the .exe
         val p = LocalPlatform.current
-        if (!p.touch && !p.tv) Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.5.dp)).background(Color(0xFF14283F)), contentAlignment = Alignment.Center) {
-            HouseMark(Modifier.fillMaxSize().padding(4.dp))
+        if (!p.touch && !p.tv) Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.5.dp)).background(Color(0xFF121216)), contentAlignment = Alignment.Center) {
+            PerfectTubeMark(Modifier.fillMaxSize().padding(3.dp))
         }
-        else HouseMark(Modifier.size(width = 26.dp, height = 22.dp))
+        else PerfectTubeMark(Modifier.size(26.dp))
         Spacer(Modifier.width(6.dp))
-        Text("TubeHaus", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, letterSpacing = (-0.6).sp)
+        Text(APP_NAME, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, letterSpacing = (-0.6).sp)
     }
 }
 
@@ -931,24 +970,8 @@ private fun FloatingPlayer(app: AppState, move: (Offset, IntSize) -> Unit) {
     }
 }
 
-/** the TubeHaus Discord server (Settings → About has it too) */
+/** the TubeHaus Discord server (Settings → About) */
 const val DISCORD = "https://discord.gg/GX88xUZMgm"
-
-/** Once ever: an invitation to the Discord server */
-@Composable
-private fun DiscordDialog(app: AppState) {
-    val done = { app.discord = false; app.store.settings.update { it.copy(discordAsked = true) } }
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { repeat(5) { delay(120); if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect } }
-    AlertDialog(
-        onDismissRequest = done,
-        icon = { Icon(Sym.Comment.outline, null) },
-        title = { Text(tr("Join us on Discord")) },
-        text = { Text(tr("TubeHaus has a Discord server: ask for help, report a bug, suggest a feature and hear about new versions first. It's still small, so what you say there shapes the app.")) },
-        confirmButton = { TextButton(onClick = { done(); app.platform.openExternal(DISCORD) }) { Text(tr("Join")) } },
-        dismissButton = { TextButton(onClick = done, modifier = Modifier.focusRequester(first)) { Text(tr("No thanks")) } },
-    )
-}
 
 /** Settings → Wellbeing: time for a break, or today's amount reached */
 @Composable

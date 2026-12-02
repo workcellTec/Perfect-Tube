@@ -17,9 +17,12 @@ val LANGS = listOf(
     "zh" to "简体中文", "pt" to "Português", "fr" to "Français", "ru" to "Русский", "hi" to "हिन्दी", "id" to "Bahasa Indonesia", "tr" to "Türkçe", "bn" to "বাংলা",
 )
 
+/** the name this build shows; TubeHaus stays only where it names the TubeHaus server it can sync with */
+const val APP_NAME = "Perfect Tube"
+
 fun tr(s: String): String {
     textOverride(s, L.lang).let { if (it.isNotEmpty()) return it }
-    return when (L.lang) {
+    val text = when (L.lang) {
         "ko" -> KO[s] ?: s
         "es" -> ES[s] ?: s
         "ja" -> JA[s] ?: s
@@ -34,6 +37,7 @@ fun tr(s: String): String {
         "bn" -> BN[s] ?: s
         else -> s
     }
+    return if (s.contains("server", ignoreCase = true)) text else text.replace("TubeHaus", APP_NAME)
 }
 
 /**

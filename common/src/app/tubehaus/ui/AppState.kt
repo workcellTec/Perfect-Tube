@@ -143,7 +143,7 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
                 platform.releaseKey -> { n: String -> n.startsWith("TubeHaus-release-") && n.endsWith(".apk") }
                 else -> { n: String -> n.endsWith(".apk") && !n.startsWith("TubeHaus-release-") }
             }
-            val r = Remote.newerReleaseWhere("app-v", VERSION, pick)
+            val r = Remote.newerReleaseWhere(Remote.RELEASE_TAG, VERSION, pick)
             if (r != null && (now || r.version != store.settings.value.skipVersion)) update = r
             else if (!quiet) toast(tr("TubeHaus is up to date"))
         }
@@ -151,26 +151,6 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
 
     /** a Wellbeing reminder on screen (a break, today's amount) */
     var reminder by mutableStateOf<String?>(null)
-    /** the one-time invitation to the Discord server is up */
-    var discord by mutableStateOf(false)
-
-    /**
-     * Once ever, a minute after the app opens: the Discord server, for someone who has used the app a while
-     * (ten videos watched or ten subscriptions), not on a TV (no browser to open it in) or in kids mode, and
-     * not over another dialog.
-     */
-    fun inviteToDiscordSoon() {
-        val s = store.settings.value
-        if (s.discordAsked || s.kids || platform.tv) return
-        scope.launch {
-            kotlinx.coroutines.delay(60_000)
-            val l = store.lib.value
-            val now = store.settings.value
-            if (now.discordAsked || now.kids || (l.hist.size < 10 && l.subs.size < 10)) return@launch
-            if (update != null || whatsNew != null || reminder != null) return@launch
-            discord = true
-        }
-    }
 
     /** the release notes on screen (WhatsNewDialog); empty while they load */
     var whatsNew by mutableStateOf<List<Remote.Notes>?>(null)
@@ -382,25 +362,6 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
         toastJob = scope.launch {
             val r = snackbar.showSnackbar(msg, actionLabel = action, duration = androidx.compose.material3.SnackbarDuration.Long)
             if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) onAction()
-        }
-    }
-
-    /**
-     * Once, ever: after the fifth video watched for a while, or the first cast to a TV, a small note
-     * with a link to star the project on GitHub. Not on TVs (no browser to open it), never again after.
-     */
-    fun starNote(cast: Boolean = false) {
-        val s = store.settings.value
-        if (s.starAsked || platform.tv) return
-        if (!cast) {
-            store.settings.update { it.copy(watchedCount = it.watchedCount + 1) }
-            if (s.watchedCount + 1 < 5) return
-        }
-        store.settings.update { it.copy(starAsked = true) }
-        scope.launch {
-            val r = snackbar.showSnackbar(tr("Enjoying TubeHaus? A star on GitHub helps others find it."), actionLabel = tr("Star"),
-                withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long)
-            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) platform.openExternal("https://github.com/biolend83/tubehaus")
         }
     }
 }
