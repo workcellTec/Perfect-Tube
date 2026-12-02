@@ -27,7 +27,12 @@ Cada item diz onde está a mudança, para conferir depois de cada atualização.
 | Verificador de textos sem tradução (roda no CI e aparece no resumo da build, sem travar) | `tools/pt-br-faltando.py` |
 | Conta Google (só leitura): login, sessão criptografada, sincronização e mistura no Início | `common/src/app/tubehaus/account/*`, `ui/AccountSettings.kt`, `android/.../GoogleLogin.kt` (seção abaixo) |
 | Bloqueio "Sign in to confirm you're not a bot": pausa anti-bloqueio sem pré-carga (porte do #184 do servidor), troca IPv4/IPv6, diagnóstico do player e chave da conta Google no player (desligada) | `engine/BotWall.kt`, `engine/PlayerLog.kt`, `engine/Net.kt` (Dns/EventListener), `engine/YouTube.kt` (`device`/`clients`), `ui/Streams.kt`, `ui/ShortsScreen.kt` (`ahead`), `ui/SettingsScreen.kt`, `data/Library.kt` (`playerAccount`), `android/.../TubeApp.kt` (`watchNetwork`) |
-| Build e publicação do APK | `.github/workflows/perfect-tube.yml` |
+| Abertura: a logo se monta (placas caem, play salta, barra enche) e o nome sobe (`OpeningIntro`, parâmetro `build` de `PerfectTubeMark`) | `ui/App.kt` |
+| Tema por canal: cor do banner como destaque do app todo enquanto o canal está na frente (`LocalAccent`, `app.pageAccent`, `PageTint` em volta das telas, `ChannelTint` no canal; chave em Aparência) | `ui/ChannelTheme.kt`, `ui/Theme.kt` (`accent`, `accentSoft`), `ui/AppState.kt`, `ui/App.kt`, `ui/ChannelScreens.kt`, `ui/SettingsScreen.kt`, `data/Library.kt` (`channelTheme`) |
+| Resumo do dia no Início (vídeos novos dos favoritos, como histórias) e botão Favorito no canal; chave em Feeds e foco | `ui/DailyDigest.kt`, `ui/HomeScreen.kt`, `ui/ChannelScreens.kt`, `ui/SettingsScreen.kt`, `data/Library.kt` (`favChannels`, `dailyDigest`) |
+| Tela do vídeo: botões em pílulas de 36dp, capítulos em pílulas sob o vídeo, descrição em cartão que expande também no celular; prévia da barra maior (232dp) | `ui/WatchScreen.kt` (`Actions`, `Chip`, `ChapterPills`, `Info`), `ui/PlayerControls.kt` (`SeekBar`) |
+| Tela Você: foto e nome da conta Google em cima, atalhos em pílulas (Trocar conta, Conta Google, Sincronizar, Configurações) | `ui/LibraryScreens.kt` (`YouPage`, `YouPill`) |
+| Build e publicação do APK (PRs para a perfect-tube só compilam) | `.github/workflows/perfect-tube.yml` |
 | Aviso semanal de versão nova do TubeHaus | `.github/workflows/perfect-tube-upstream.yml` |
 
 Os nomes internos do código (`app.tubehaus.*`) e os workflows do TubeHaus ficam como estão, para o merge ser simples.

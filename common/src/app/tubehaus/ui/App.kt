@@ -62,7 +62,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -199,7 +198,7 @@ fun App(app: AppState) {
                             LocalCompact provides (app.platform.touch && maxWidth < 600.dp),
                             LocalDensity provides Density(d.density, d.fontScale * settings.textScale),
                         ) {
-                            when {
+                            PageTint(app) { when {
                                 settings.lang.isEmpty() -> LanguagePicker(app)
                                 !settings.welcomed && app.store.lib.value.subs.isEmpty() -> Welcome(app)
                                 app.pip -> Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -211,7 +210,7 @@ fun App(app: AppState) {
                                 !app.whoAsked && app.store.people.value.askOnOpen && app.store.people.value.names.size > 1 -> WhoIsWatching(app, app.store.people.value)
                                 app.fullscreen && app.current is Screen.Watch -> FullscreenWatch(app)
                                 else -> Shell(app)
-                            }
+                            } }
                             OpeningIntro(app)
                         }
                     }
@@ -695,29 +694,57 @@ val LocalSideComments = compositionLocalOf { false }
 /**
  * The Perfect Tube mark: three stacked rounded plates (as in Perfect Music), the front one dark with a play
  * button and a progress bar. It takes the theme's accent, so it changes with the chosen look and colours.
+ * [build] (0..1), the opening's: the plates drop in one after another, the play button pops and the bar fills.
  */
 @Composable
-fun PerfectTubeMark(modifier: Modifier = Modifier) {
+fun PerfectTubeMark(modifier: Modifier = Modifier, build: (() -> Float)? = null) {
     val color = accent
     val tones = remember(color) { MarkTones(color) }
     val play = remember { PathParser().parsePathString("M158 196 L158 266 L216 231 Z").toPath() }
     Canvas(modifier) {
         // the plates fill x 60..360, y 70..370 of their 300 grid
         val s = minOf(size.width, size.height) / 300f
+        val t = build?.invoke() ?: 1f
+        // each part's own 0..1 within the build, eased out; [pop] goes a little past its size and back
+        fun part(from: Float, to: Float): Float { val x = ((t - from) / (to - from)).coerceIn(0f, 1f); return 1f - (1f - x) * (1f - x) * (1f - x) }
+        fun pop(x: Float): Float { val c = 2.2f; val y = x - 1f; return 1f + (c + 1f) * y * y * y + c * y * y }
         withTransform({
             translate((size.width - 300f * s) / 2f, (size.height - 300f * s) / 2f)
             scale(s, s, pivot = Offset.Zero)
             translate(-60f, -70f)
         }) {
-            drawRoundRect(tones.back, Offset(130f, 80f), Size(215f, 215f), CornerRadius(56f))
-            drawRoundRect(tones.mid, Offset(102f, 112f), Size(213f, 213f), CornerRadius(56f))
-            drawRoundRect(MarkPlate, Offset(75f, 148f), Size(210f, 207f), CornerRadius(54f))
-            drawRoundRect(color, Offset(75f, 148f), Size(210f, 207f), CornerRadius(54f), style = Stroke(7f))
-            drawPath(play, color)
-            drawPath(play, color, style = Stroke(14f, join = StrokeJoin.Round))
-            drawRoundRect(tones.track, Offset(104f, 303f), Size(152f, 10f), CornerRadius(5f))
-            drawRoundRect(color, Offset(104f, 303f), Size(92f, 10f), CornerRadius(5f))
-            drawCircle(tones.light, 12f, Offset(196f, 308f))
+            // a plate dropping in from above, growing to its size as it lands
+            fun plate(c: Color, at: Offset, sz: Size, r: Float, p: Float, outline: Boolean = false) {
+                if (p <= 0f) return
+                val k = 0.85f + 0.15f * p
+                withTransform({
+                    translate(0f, -60f * (1f - p))
+                    scale(k, k, pivot = Offset(at.x + sz.width / 2f, at.y + sz.height / 2f))
+                }) {
+                    drawRoundRect(c, at, sz, CornerRadius(r), alpha = p)
+                    if (outline) drawRoundRect(color, at, sz, CornerRadius(r), style = Stroke(7f), alpha = p)
+                }
+            }
+            plate(tones.back, Offset(130f, 80f), Size(215f, 215f), 56f, part(0f, 0.3f))
+            plate(tones.mid, Offset(102f, 112f), Size(213f, 213f), 56f, part(0.12f, 0.42f))
+            val front = part(0.24f, 0.55f)
+            if (front > 0f) withTransform({ val k = 0.4f + 0.6f * pop(front); scale(k, k, pivot = Offset(180f, 251.5f)) }) {
+                drawRoundRect(MarkPlate, Offset(75f, 148f), Size(210f, 207f), CornerRadius(54f), alpha = front)
+                drawRoundRect(color, Offset(75f, 148f), Size(210f, 207f), CornerRadius(54f), style = Stroke(7f), alpha = front)
+            }
+            val btn = part(0.5f, 0.68f)
+            if (btn > 0f) withTransform({ val k = pop(btn); scale(k, k, pivot = Offset(184f, 231f)) }) {
+                drawPath(play, color, alpha = btn)
+                drawPath(play, color, style = Stroke(14f, join = StrokeJoin.Round), alpha = btn)
+            }
+            // the bar fills as if the app were loading, the knob riding its end
+            val bar = part(0.6f, 0.7f)
+            val fill = if (build == null) 1f else ((t - 0.66f) / 0.34f).coerceIn(0f, 1f).let { x -> x * x * (3f - 2f * x) }
+            if (bar > 0f) {
+                drawRoundRect(tones.track, Offset(104f, 303f), Size(152f, 10f), CornerRadius(5f), alpha = bar)
+                if (fill > 0f) drawRoundRect(color, Offset(104f, 303f), Size(maxOf(10f, 92f * fill), 10f), CornerRadius(5f))
+                drawCircle(tones.light, 12f, Offset(104f + 92f * fill, 308f), alpha = bar)
+            }
         }
     }
 }
@@ -755,35 +782,29 @@ private class MarkTones(accent: Color) {
 private var introDone = false
 
 /**
- * The opening, like a film studio's: the mark drops in big in the middle with a glow behind it, then
- * moves aside as the name slides out from behind it letter by letter, holds a beat, and the whole mark
- * rushes toward you and fades into the page (already loading underneath). About a second and a half.
+ * The opening: the mark builds itself in the middle (its three plates drop in one after another, the play
+ * button pops and the bar under it fills as the app loads), with a glow swelling behind it; the name rises
+ * under it, holds a beat, and the whole thing rushes toward you and fades into the page (already loading
+ * underneath). About two seconds.
  */
 @Composable
 private fun OpeningIntro(app: AppState) {
     if (introDone) return
-    val word = APP_NAME
-    val mark = remember { Animatable(0f) }
-    val slide = remember { Animatable(0f) }
-    val letters = remember { List(word.length) { Animatable(0f) } }
+    val build = remember { Animatable(0f) }
+    val word = remember { Animatable(0f) }
     val glow = remember { Animatable(0f) }
     val zoom = remember { Animatable(0f) }
     var gone by remember { mutableStateOf(false) }
-    var wordW by remember { mutableStateOf(0f) }
     LaunchedEffect(Unit) {
         if (app.platform.weak) {
             // a small TV stick: everything at once and a short fade
-            mark.snapTo(1f); slide.snapTo(1f); letters.forEach { it.snapTo(1f) }
+            build.snapTo(1f); word.snapTo(1f)
             delay(400); zoom.animateTo(1f, tween(250))
         } else {
-            launch { glow.animateTo(1f, tween(700, easing = Motion.out)) }
-            mark.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 260f))
-            // the mark steps aside while the letters come out from behind it, one after another
-            launch { slide.animateTo(1f, tween(520, easing = Motion.emphasizedIn)) }
-            letters.forEachIndexed { i, a ->
-                launch { delay(i * 45L); a.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f)) }
-            }
-            delay(word.length * 45L + 520)
+            launch { glow.animateTo(1f, tween(900, easing = Motion.out)) }
+            launch { delay(700); word.animateTo(1f, tween(380, easing = Motion.out)) }
+            build.animateTo(1f, tween(1100, easing = androidx.compose.animation.core.LinearEasing))
+            delay(260)
             zoom.animateTo(1f, tween(480, easing = androidx.compose.animation.core.CubicBezierEasing(0.55f, 0f, 0.9f, 0.4f)))
         }
         introDone = true
@@ -797,31 +818,24 @@ private fun OpeningIntro(app: AppState) {
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
         contentAlignment = Alignment.Center,
     ) {
-        // the soft light behind the mark, swelling as it lands
+        // the soft light behind the mark, swelling as it builds
         Box(Modifier.size(320.dp).graphicsLayer { val k = 0.5f + 0.7f * glow.value + 2.5f * zoom.value; scaleX = k; scaleY = k; alpha = glow.value * 0.55f }
             .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.35f), Color.Transparent))))
-        Row(
-            Modifier.graphicsLayer {
-                // centred on the mark alone at first, on the whole name once it is out; then the rush forward
-                translationX = (1f - slide.value) * wordW / 2
-                val k = 1f + 5f * zoom.value * zoom.value
-                scaleX = k; scaleY = k
-            },
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.graphicsLayer { val k = 1f + 5f * zoom.value * zoom.value; scaleX = k; scaleY = k },
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            PerfectTubeMark(Modifier.zIndex(1f).size(60.dp).graphicsLayer {
-                val k = 2.2f - 1.2f * mark.value; scaleX = k; scaleY = k; alpha = mark.value.coerceIn(0f, 1f)
-            })
-            Row(Modifier.padding(start = 12.dp).onSizeChanged { wordW = it.width.toFloat() }) {
-                word.forEachIndexed { i, ch ->
-                    val a = letters[i]
-                    Text(ch.toString(), Modifier.graphicsLayer {
-                        alpha = a.value.coerceIn(0f, 1f)
-                        // each letter slides out from the mark's side
-                        translationX = -(i + 1) * 18.dp.toPx() * (1f - a.value)
-                    }, fontWeight = FontWeight.ExtraBold, fontSize = 40.sp, letterSpacing = (-1.4).sp, color = c.onBackground)
-                }
-            }
+            PerfectTubeMark(Modifier.size(132.dp), build = { build.value })
+            // "Perfect Tube", the last word in the accent, rising into place
+            val parts = APP_NAME.split(' ')
+            Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    append(parts.dropLast(1).joinToString(" ", postfix = if (parts.size > 1) " " else ""))
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = accent)); append(parts.last()); pop()
+                },
+                Modifier.padding(top = 18.dp).graphicsLayer { alpha = word.value; translationY = (1f - word.value) * 14.dp.toPx() },
+                fontWeight = FontWeight.ExtraBold, fontSize = 36.sp, letterSpacing = (-1.2).sp, color = c.onBackground,
+            )
         }
     }
 }

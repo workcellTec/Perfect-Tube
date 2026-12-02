@@ -164,6 +164,8 @@ fun HomeScreen(app: AppState) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 else {
+                    // Perfect Tube: the favourite channels' new videos, as stories (DailyDigest.kt)
+                    DailyDigest(app)
                     ResumeCard(app)
                     if (LocalLook.current == 1) Column { ContinueRow(app) }
                 }

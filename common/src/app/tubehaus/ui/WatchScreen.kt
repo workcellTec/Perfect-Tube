@@ -43,6 +43,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AssistChip
@@ -426,16 +429,12 @@ private fun Info(app: AppState, v: Video, flush: Boolean = false, openDescriptio
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
         } else {
-            // the title and one quiet line under it; either opens the description
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { if (openDescription != null) openDescription() else sheet = true }) {
-                if (has("title")) Text(titleOf(v, app), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (desc.isNotEmpty())
-                        Text(tr("...more"), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
-                }
-            }
+            // Perfect Tube: the chapters as pills under the video, the one playing marked; a tap jumps there
+            if (app.playback.chapters.size > 1) ChapterPills(app)
+            // the title (it opens the whole description); the views, date and text are in the card under the buttons
+            if (has("title")) Text(titleOf(v, app), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { if (openDescription != null) openDescription() else sheet = true })
         }
         // the channel and its subscribe button side by side, then the buttons
         val showSub = v.channelId.isNotEmpty() && has("subscribe")
@@ -453,10 +452,10 @@ private fun Info(app: AppState, v: Video, flush: Boolean = false, openDescriptio
             if (showSub) SubscribeButton(v.channelId, v.author, d?.avatar?.ifEmpty { null } ?: v.avatar, app)
         }
         Actions(app, v, ::has)
-        // a computer opens the description in place, as YouTube's website does (a sheet from the bottom
-        // in the middle of a wide window looked like a phone's); "Show less" folds it back
-        if (desk && (line.isNotEmpty() || desc.isNotEmpty())) Column(
-            Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(12.dp))
+        // the description in a card that opens in place, as YouTube's website does (a computer) and as Perfect
+        // Tube does on a phone too: the views and date, the start of the text; "Show less" folds it back
+        if (line.isNotEmpty() || desc.isNotEmpty()) Column(
+            Modifier.fillMaxWidth().padding(top = if (desk) 14.dp else 12.dp).clip(RoundedCornerShape(if (desk) 12.dp else 16.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .let { if (open) it else it.clickable { open = true } }
                 .animateContentSize(tween(Motion.MEDIUM, easing = Motion.standard))
@@ -465,7 +464,7 @@ private fun Info(app: AppState, v: Video, flush: Boolean = false, openDescriptio
             if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1)
             if (desc.isNotEmpty()) {
                 if (!open) {
-                    Text(desc, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(desc, style = MaterialTheme.typography.bodyMedium, maxLines = if (desk) 3 else 2, overflow = TextOverflow.Ellipsis)
                     Text(tr("...more"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
                 } else {
                     SelectionContainer {
@@ -607,28 +606,28 @@ private fun Actions(app: AppState, v: Video, has: (String) -> Boolean) {
     }
     LazyRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (has("likes")) item {
-          Box(Modifier.clip(RoundedCornerShape(20.dp))) {
-            Row(Modifier.height(40.dp).background(MaterialTheme.colorScheme.surfaceVariant),
+          Box(Modifier.clip(RoundedCornerShape(18.dp))) {
+            Row(Modifier.height(36.dp).background(MaterialTheme.colorScheme.surfaceVariant),
                 verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.fillMaxHeight().tvClickable(RoundedCornerShape(20.dp), sink = 0.94f) {
+                Row(Modifier.fillMaxHeight().tvClickable(RoundedCornerShape(18.dp), sink = 0.94f) {
                     app.store.setInList("likes", v, !liked)
                     if (!liked) { Learn.nudgeChannel(app.store, v.channelId, v.author, 1.0); pop(upPop) }
                 }.padding(start = 12.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (liked) Sym.ThumbUp.fill else Sym.ThumbUp.outline, tr("Like"), Modifier.size(20.dp).graphicsLayer { scaleX = upPop.value; scaleY = upPop.value; rotationZ = (1f - upPop.value) * -40f })
+                    Icon(if (liked) Sym.ThumbUp.fill else Sym.ThumbUp.outline, tr("Like"), Modifier.size(18.dp).graphicsLayer { scaleX = upPop.value; scaleY = upPop.value; rotationZ = (1f - upPop.value) * -40f })
                     // YouTube's count; where the channel hides it, the estimate
                     val n = pb.details?.likesText?.takeIf { !calm && it.any(Char::isDigit) }
                         ?: votes?.likes?.takeIf { showVotes && it > 0 }?.let(::compact) ?: pb.details?.likesText?.takeIf { !calm } ?: ""
-                    if (n.isNotEmpty()) Text(n, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp))
+                    if (n.isNotEmpty()) Text(n, style = MaterialTheme.typography.labelLarge, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
                 }
-                Box(Modifier.width(1.dp).height(20.dp).background(MaterialTheme.colorScheme.outline))
-                Box(Modifier.fillMaxHeight().tvClickable(RoundedCornerShape(20.dp), sink = 0.94f) {
+                Box(Modifier.width(1.dp).height(18.dp).background(MaterialTheme.colorScheme.outline))
+                Box(Modifier.fillMaxHeight().tvClickable(RoundedCornerShape(18.dp), sink = 0.94f) {
                     app.store.setInList("dislikes", v, !disliked)
                     if (!disliked) { Learn.nudgeChannel(app.store, v.channelId, v.author, -1.5); pop(downPop) }
                 }.padding(start = 10.dp, end = 12.dp), contentAlignment = Alignment.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (disliked) Sym.ThumbDown.fill else Sym.ThumbDown.outline, tr("Dislike"), Modifier.size(20.dp).graphicsLayer { scaleX = downPop.value; scaleY = downPop.value })
+                        Icon(if (disliked) Sym.ThumbDown.fill else Sym.ThumbDown.outline, tr("Dislike"), Modifier.size(18.dp).graphicsLayer { scaleX = downPop.value; scaleY = downPop.value })
                         val d = votes?.dislikes?.takeIf { showVotes }
-                        if (d != null) Text(compact(d), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp))
+                        if (d != null) Text(compact(d), style = MaterialTheme.typography.labelLarge, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
                     }
                 }
             }
@@ -673,12 +672,40 @@ private fun DownloadChip(app: AppState, v: Video) {
 @Composable
 private fun Chip(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.height(40.dp).tvClickable(RoundedCornerShape(20.dp), sink = 0.94f, onClick = onClick).clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp),
+        Modifier.height(36.dp).tvClickable(RoundedCornerShape(18.dp), sink = 0.94f, onClick = onClick).clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(20.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+        Icon(icon, null, Modifier.size(18.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+/** Perfect Tube: the chapters as a row of pills (the time, then the name), the one playing outlined in the accent */
+@Composable
+private fun ChapterPills(app: AppState) {
+    val chapters = app.playback.chapters
+    val pos = app.player.state.collectAsState().value.positionMs
+    val now = chapters.indexOfLast { it.startMs <= pos }.coerceAtLeast(0)
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    // the one playing stays in sight as the video goes on
+    LaunchedEffect(now) { list.animateScrollToItem((now - 1).coerceAtLeast(0)) }
+    LazyRow(Modifier.fillMaxWidth().padding(bottom = 10.dp), list, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        itemsIndexed(chapters) { i, c ->
+            val here = i == now
+            Row(
+                Modifier.height(34.dp).clip(RoundedCornerShape(17.dp))
+                    .background(if (here) accentSoft else MaterialTheme.colorScheme.surfaceVariant)
+                    .border(1.5.dp, if (here) accent else Color.Transparent, RoundedCornerShape(17.dp))
+                    .clickable { app.player.seekTo(c.startMs) }.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(durationMs(c.startMs), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    color = if (here) accent else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (c.title.isNotEmpty()) Text(c.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 6.dp).widthIn(max = 200.dp))
+            }
+        }
     }
 }
 

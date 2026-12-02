@@ -1052,9 +1052,10 @@ private fun SeekBar(app: AppState, st: PlayerState, dragging: Float?, onDrag: (F
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (board != null && !app.store.settings.value.hideThumbs) {
                     val fr = board.frame(ms, st.durationMs)
-                    val w = 160.dp
+                    // Perfect Tube: a big picture (YouTube's is 160), so where you land can be seen
+                    val w = 232.dp
                     val h = w * board.height / maxOf(1, board.width)
-                    Box(Modifier.size(w, h).clip(RoundedCornerShape(6.dp)).border(2.dp, Color.White, RoundedCornerShape(6.dp))) {
+                    Box(Modifier.size(w, h).clip(RoundedCornerShape(10.dp)).border(2.dp, Color.White, RoundedCornerShape(10.dp))) {
                         AsyncImage(
                             fr.url, null, contentScale = ContentScale.FillBounds,
                             modifier = Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
@@ -1066,8 +1067,8 @@ private fun SeekBar(app: AppState, st: PlayerState, dragging: Float?, onDrag: (F
                 val peak = heat?.peakMs
                 val hot = peak != null && abs(ms - peak) <= maxOf(2000L, st.durationMs * 12 / 1000)
                 val title = if (hot) tr("Most replayed") else chapters.lastOrNull { it.startMs <= ms }?.title ?: ""
-                if (title.isNotEmpty()) Text(title, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 220.dp).padding(top = 4.dp).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp))
+                if (title.isNotEmpty()) Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 232.dp).padding(top = 6.dp).background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
                 Text(durationMs(ms), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(top = 2.dp).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp))
             }

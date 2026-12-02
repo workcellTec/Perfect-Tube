@@ -556,6 +556,10 @@ private fun SettingsRows(
                 }
             }
         }
+        // Perfect Tube: a channel's page in the colours of its banner (ChannelTheme.kt)
+        r.row("display", tr("Channel colours") + " theme banner colour color channel") {
+            Toggle(tr("Channel colours"), tr("A channel's page takes the colours of its banner"), s.channelTheme) { b -> set { it.copy(channelTheme = b) } }
+        }
         r.row("display", tr("Logo in the top bar") + " logo", advanced = true) {
             Toggle(tr("Logo in the top bar"), tr("The TubeHaus name and house at the top"), !s.hideLogo) { b -> set { it.copy(hideLogo = !b) } }
         }
@@ -721,6 +725,10 @@ private fun SettingsRows(
         r.row("focus", tr("Hide comments")) { Toggle(tr("Hide comments"), tr("No comments under videos"), s.hideComments) { b -> set { it.copy(hideComments = b) } } }
         r.row("focus", tr("Hide watched videos")) { Toggle(tr("Hide watched videos"), tr("Videos you've watched to the end are left out of Home, Subscriptions, search and related videos"), s.hideWatched) { b -> set { it.copy(hideWatched = b) } } }
         if (app.account.view.value.available) r.row("focus", AccountText.t("Home recommendations") + " google account youtube home mix") { HomeMixItems(app) }
+        // Perfect Tube: the favourite channels' new videos at the top of Home (DailyDigest.kt)
+        r.row("focus", tr("Today's digest") + " favourite favorite channels stories new") {
+            Toggle(tr("Today's digest"), tr("New videos from your favourite channels at the top of Home"), s.dailyDigest) { b -> set { it.copy(dailyDigest = b) } }
+        }
         r.row("focus", tr("Turn off the home feed")) { Toggle(tr("Turn off the home feed"), tr("Home becomes a search page"), s.homeOff) { b -> set { it.copy(homeOff = b) } } }
         r.row("focus", tr("Fade watched videos")) { Toggle(tr("Fade watched videos"), tr("In Subscriptions, videos you've watched are drawn faded"), s.dimWatched) { b -> set { it.copy(dimWatched = b) } } }
         r.row("focus", tr("Group feeds: last 30 days"), advanced = true) { Toggle(tr("Group feeds: last 30 days"), tr("A subscription group shows the last 30 days instead of 7"), s.groupDays >= 30) { b -> set { it.copy(groupDays = if (b) 30 else 7) } } }
