@@ -22,6 +22,9 @@ interface Platform {
     val tv: Boolean get() = false
     /** a device with little memory (small TV sticks): lighter pictures, fewer animations */
     val weak: Boolean get() = false
+    /** Perfect Tube: the app's icon on the home screen can be changed ([setAppIcon]: "" the dark one, "red", "light") */
+    val appIcons: Boolean get() = false
+    fun setAppIcon(name: String) {}
     /** videos can be saved to watch without internet (every app does; a platform without it can say so) */
     val canDownload: Boolean get() = true
     /** Windows: TubeHaus has an icon by the clock it can stay in (desktop/TrayMenu.kt) */

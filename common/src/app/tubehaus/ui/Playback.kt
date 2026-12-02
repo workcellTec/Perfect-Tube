@@ -225,6 +225,7 @@ class Playback(private val app: AppState) {
         // follow the player: save the resume point every few seconds, react to the end
         app.scope.launch {
             var lastSave = 0L
+            var wasPlaying = false
             player.state.collectLatest { s ->
                 val v = video ?: return@collectLatest
                 if (s.videoId != v.id) return@collectLatest
@@ -237,7 +238,10 @@ class Playback(private val app: AppState) {
                 if (abB > 0 && s.playing && s.positionMs >= abB) player.seekTo(abA.coerceAtLeast(0))
                 val now = Sys.nowMs()
                 countTime(v, s.playing, now)
-                if (s.playing && now - lastSave > 5000) {
+                // Perfect Tube: also the moment it stops (paused, minimized and paused, the app left), to the second
+                val stopped = wasPlaying && !s.playing
+                wasPlaying = s.playing
+                if ((s.playing && now - lastSave > 5000) || (stopped && s.positionMs > 0)) {
                     lastSave = now
                     store.savePosition(v.copy(lengthSec = v.lengthSec.takeIf { it > 0 } ?: (s.durationMs / 1000).toInt()), s.positionMs / 1000, s.durationMs / 1000)
                 }
@@ -326,8 +330,12 @@ class Playback(private val app: AppState) {
                     channelId = s.channelId.ifEmpty { v.channelId }, lengthSec = s.lengthSec.takeIf { it > 0 } ?: v.lengthSec,
                     views = if (s.views > 0) s.views else v.views, live = s.live,
                 )
-                // songs start from the top; a video where you left it
-                start(s, startSec ?: if (asSong) null else store.position(v.id))
+                // songs start from the top; a video where you left it, saying so for a few seconds with a way back to the start
+                val resume = if (startSec != null || asSong) null else store.position(v.id)
+                start(s, startSec ?: resume)
+                if (resume != null) app.toast(tr("Continuing from {t}").replace("{t}", duration(resume.toInt())), tr("From the start"), RESUME_NOTE_MS) {
+                    if (video?.id == v.id) player.seekTo(0)
+                }
             } catch (e: YtError) {
                 errorAge = e.kind == YtError.Kind.AGE
                 error = when (e.kind) {
@@ -743,3 +751,6 @@ fun heightCap(s: Stream, q: Int): Int {
     val f = s.video.filter { it.width > 0 && it.height > it.width }.maxByOrNull { it.height } ?: return q
     return q * f.height / f.width
 }
+
+/** Perfect Tube: how long "Continuing from 12:34" (with From the start) stays when a video picks up where you left it */
+const val RESUME_NOTE_MS = 4000L

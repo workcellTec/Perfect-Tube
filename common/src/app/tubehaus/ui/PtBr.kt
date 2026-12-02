@@ -238,6 +238,13 @@ internal val PT_BR by lazy { mapOf(
         "As barras, o mini player, os avisos e os menus mostram a página desfocada atrás deles",
     "Switch account" to "Trocar conta",
 
+    // Rodada 5
+    "Continuing from {t}" to "Continuando de {t}",
+    "From the start" to "Do início",
+    "App icon" to "Ícone do app",
+    "Red" to "Vermelho",
+    "The new icon shows on the home screen in a moment. With themed icons on, it takes the wallpaper's colours" to "O novo ícone aparece na tela inicial em instantes. Com os ícones com tema ligados, ele pega as cores do papel de parede",
+
     // Textos em constantes (o pt-br-faltando.py só acha literais dentro de tr())
     BOT_CHECK to "O YouTube está bloqueando esta rede (pede login). Espere uns minutos e tente de novo, ou use outra rede. Detalhes em Configurações → Player → Diagnóstico do player.",
     KIDS_TIME_UP to "Por hoje é só: o tempo de vídeo do modo infantil acabou.",

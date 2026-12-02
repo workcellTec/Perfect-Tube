@@ -59,6 +59,8 @@ val LocalBarRoom = staticCompositionLocalOf<BarRoom?> { null }
 class BarRoom {
     var top by mutableStateOf(0.dp)
     var bottom by mutableStateOf(0.dp)
+    /** Perfect Tube: a page's own bar of glass over its list (the Search box), under the top one */
+    var head by mutableStateOf(0.dp)
     /** the page's height in px, to tell whether a list fills it */
     var pageHeight by mutableIntStateOf(0)
     var claims by mutableIntStateOf(0)
@@ -80,7 +82,7 @@ fun rememberUnderBars(): UnderBars {
     if (room != null && fills) DisposableEffect(room) { room.claims++; onDispose { room.claims-- } }
     val on = room != null && fills && room.claimed
     return UnderBars(
-        top = if (on) room!!.top else 0.dp,
+        top = if (on) room!!.top + room.head else 0.dp,
         bottom = if (on) room!!.bottom else 0.dp,
         watch = Modifier.onSizeChanged { h = it.height },
     )
@@ -157,6 +159,21 @@ fun rememberVideoTint(v: app.tubehaus.engine.Video?, base: Color = androidx.comp
     val seed = rememberBannerAccent(v?.avatar) ?: rememberBannerAccent(v?.thumb) ?: accent
     return androidx.compose.ui.graphics.lerp(base, seed, 0.3f)
 }
+
+/**
+ * Perfect Tube: the panels over a playing picture (full screen's controls, Shorts' buttons and channel), which
+ * Android draws apart, so it can't be blurred: a see-through dark with a touch of the video's colour, a light rim
+ * around ([pictureRim]). Frosted glass off: the plain dark shade
+ */
+@Composable
+fun rememberPictureGlass(app: AppState, v: app.tubehaus.engine.Video?): Color {
+    if (!app.store.settings.value.glass) return Color(0x80000000)
+    val seed = rememberBannerAccent(v?.avatar) ?: rememberBannerAccent(v?.thumb) ?: accent
+    return androidx.compose.ui.graphics.lerp(Color(0xFF101014), seed, 0.22f).copy(alpha = 0.6f)
+}
+
+/** the thin light rim of a panel over the picture */
+val pictureRim = Color.White.copy(alpha = 0.14f)
 
 /**
  * A sheet from the bottom in frosted glass: clear itself, the page (or, on the video page, the page under the

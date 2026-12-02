@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_bg">#121216</color>
+    <!-- Perfect Tube: the other icons' grounds -->
+    <color name="ic_launcher_bg_red">#FF2D46</color>
+    <color name="ic_launcher_bg_light">#F4F4F5</color>
 </resources>

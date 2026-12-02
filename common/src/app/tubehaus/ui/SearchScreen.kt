@@ -41,6 +41,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.layout.Box
 import app.tubehaus.engine.Video
 import app.tubehaus.engine.YouTube
 import app.tubehaus.engine.SearchOptions
@@ -124,15 +128,56 @@ fun SearchScreen(app: AppState, initial: String) {
     }
 
     val bottom = prefs.searchAtBottom && app.platform.touch
+    // Perfect Tube: a phone with the box on top: the box and the chips are one bar of glass over the page, ending
+    // below without an edge. The results run under it (and under the status bar) and show through blurred;
+    // anything else (suggestions, a message) starts below it
+    val room = LocalBarRoom.current
+    val overlay = !bottom && room != null
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    var headPx by remember { mutableStateOf(0) }
+    if (overlay) DisposableEffect(room) { onDispose { room!!.head = 0.dp } }
+    // the results list claims the bars' room: the bar then reaches up under the status bar itself
+    val under = overlay && room!!.claimed
+    val headRoom = with(d) { headPx.toDp() } - (if (under) room!!.top else 0.dp)
+    if (overlay) SideEffect { room!!.head = headRoom }
+    // recent searches: all of them in an empty box, the ones that match above the suggestions while typing
+    val recent = prefs.recentSearches.filter { text.isBlank() || (it.startsWith(text.trim(), true) && !it.equals(text.trim(), true)) }
+        .take(if (text.isBlank()) 30 else 3)
+    val typing = text.isNotBlank() && text != query
+    val listing = suggestions.isNotEmpty() || (recent.isNotEmpty() && (text.isBlank() || typing))
+    @Composable
+    fun Chips() {
+        val compact = LocalCompact.current
+        val grid = prefs.searchGrid
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LazyRow(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // the kind of result, then the rest of YouTube's filters in a panel
+                item {
+                    val n = filter.count + refine.count
+                    Chip(n > 0, onClick = { filters = true }, label = tr("Filters") + if (n > 0) " ($n)" else "")
+                }
+                // Shorts: YouTube's own type for them (9), not "under 4 minutes"; not offered with Shorts hidden
+                val kinds = listOfNotNull(0 to "All", 1 to "Videos", if (app.noShorts) null else 9 to "Shorts", 2 to "Channels", 3 to "Playlists", 4 to "Movies")
+                items(kinds) { (t, label) ->
+                    Chip(filter.type == t, onClick = { filter = filter.copy(type = t) }, label = tr(label))
+                }
+            }
+            // phones always show one card per row; wider screens can pick a list or a grid
+            if (!compact && !app.platform.tv) IconButton(onClick = { app.store.settings.update { it.copy(searchGrid = !grid) } }) {
+                if (grid) Icon(Sym.ViewList.outline, tr("Show as a list"))
+                else Icon(Sym.GridView.outline, tr("Show as a grid"))
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        if (!bottom) SearchBox()
-        // the suggestions or the results; with the box at the bottom it sits under them
-        Column(Modifier.weight(1f).fillMaxWidth()) {
-        // recent searches: all of them in an empty box, the ones that match above the suggestions while typing
-        val recent = prefs.recentSearches.filter { text.isBlank() || (it.startsWith(text.trim(), true) && !it.equals(text.trim(), true)) }
-            .take(if (text.isBlank()) 30 else 3)
-        val typing = text.isNotBlank() && text != query
-        if (suggestions.isNotEmpty() || (recent.isNotEmpty() && (text.isBlank() || typing))) {
+        if (!bottom && !overlay) SearchBox()
+        // the suggestions or the results; with the box at the bottom it sits under them. Under the glass bar
+        // only the results run under it
+        val results = !listing && query.isNotEmpty()
+        Column(Modifier.weight(1f).fillMaxWidth().padding(top = if (overlay && !results) with(d) { headPx.toDp() } else 0.dp)) {
+        if (listing) {
             LazyColumn(Modifier.fillMaxSize()) {
                 if (text.isBlank()) item {
                     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -159,25 +204,7 @@ fun SearchScreen(app: AppState, initial: String) {
         if (query.isEmpty()) return@Column
         val compact = LocalCompact.current
         val grid = prefs.searchGrid
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LazyRow(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // the kind of result, then the rest of YouTube's filters in a panel
-                item {
-                    val n = filter.count + refine.count
-                    Chip(n > 0, onClick = { filters = true }, label = tr("Filters") + if (n > 0) " ($n)" else "")
-                }
-                // Shorts: YouTube's own type for them (9), not "under 4 minutes"; not offered with Shorts hidden
-                val kinds = listOfNotNull(0 to "All", 1 to "Videos", if (app.noShorts) null else 9 to "Shorts", 2 to "Channels", 3 to "Playlists", 4 to "Movies")
-                items(kinds) { (t, label) ->
-                    Chip(filter.type == t, onClick = { filter = filter.copy(type = t) }, label = tr(label))
-                }
-            }
-            // phones always show one card per row; wider screens can pick a list or a grid
-            if (!compact && !app.platform.tv) IconButton(onClick = { app.store.settings.update { it.copy(searchGrid = !grid) } }) {
-                if (grid) Icon(Sym.ViewList.outline, tr("Show as a list"))
-                else Icon(Sym.GridView.outline, tr("Show as a grid"))
-            }
-        }
+        if (!overlay) Chips()
         if (filters) SearchFilters(filter, { filter = it }, refine, { refine = it }) { filters = false }
         val pager = remember(query to filter) {
             memo?.pager?.takeIf { memo.query == query && memo.filter == filter } ?: Pager({ YouTube.search(query, filter) }, { YouTube.searchMore(it) })
@@ -231,6 +258,17 @@ fun SearchScreen(app: AppState, initial: String) {
         }
         }
         if (bottom) SearchBox(Modifier.imePadding())
+    }
+    if (overlay) {
+        val page = MaterialTheme.colorScheme.background
+        Box(Modifier.fillMaxWidth().onSizeChanged { headPx = it.height }) {
+            Box(Modifier.matchParentSize().fadeBottom(TOP_FADE).glass(page))
+            Column(Modifier.padding(top = if (under) room!!.top else 0.dp)) {
+                SearchBox()
+                if (!listing && query.isNotEmpty()) Chips()
+            }
+        }
+    }
     }
 }
 

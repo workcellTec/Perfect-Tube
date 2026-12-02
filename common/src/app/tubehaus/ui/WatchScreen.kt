@@ -70,6 +70,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Modifier
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawBehind
@@ -96,6 +98,7 @@ import app.tubehaus.engine.Comment
 import app.tubehaus.engine.Playlist
 import app.tubehaus.engine.Video
 import app.tubehaus.engine.YouTube
+import app.tubehaus.engine.Sys
 import app.tubehaus.rec.Learn
 import kotlinx.coroutines.launch
 
@@ -606,7 +609,8 @@ private fun Actions(app: AppState, v: Video, has: (String) -> Boolean) {
     }
     LazyRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (has("likes")) item {
-          Box(Modifier.clip(RoundedCornerShape(18.dp))) {
+          // Perfect Tube: sparks from the thumb when liked (drawn outside the rounded clip)
+          Box(Modifier.likeBurst(liked, x = 21.dp).clip(RoundedCornerShape(18.dp))) {
             Row(Modifier.height(36.dp).background(MaterialTheme.colorScheme.surfaceVariant),
                 verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.fillMaxHeight().tvClickable(RoundedCornerShape(18.dp), sink = 0.94f) {
@@ -952,6 +956,11 @@ internal val PILL_SIDE = 12.dp
 internal val PILL_FOOT = 10.dp
 internal val PILL_R = 28.dp
 private val PILL_IN = 6.dp
+
+/** Perfect Tube: the video page growing out of the picture tapped: how long, how fresh the tap must be, the picture's corners */
+private const val GROW_MS = 380
+private const val OPEN_FROM_MS = 1500L
+private val GROW_R = 12.dp
 internal val PILL_MINI = MINI_H + PILL_IN * 2
 
 /**
@@ -973,6 +982,21 @@ fun WatchSheet(app: AppState, expanded: Boolean, under: Boolean, pill: Boolean, 
     var held by remember { mutableStateOf(false) }
     val settle = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.9f, stiffness = 420f)
     LaunchedEffect(expanded) { if (!held) f.animateTo(if (expanded) 0f else 1f, settle) }
+    // Perfect Tube: opened from a video's picture just tapped, the video grows out of it into place (the page
+    // fading in around it); [from] is that picture's place on this sheet while it grows
+    val grow = remember { Animatable(1f) }
+    var from by remember { mutableStateOf<Rect?>(null) }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(v.id) {
+        val o = app.openFrom
+        app.openFrom = null
+        if (o != null && o.id == v.id && Sys.nowMs() - o.at < OPEN_FROM_MS && app.current is Screen.Watch) {
+            from = o.rect.translate(-origin)
+            f.snapTo(0f); grow.snapTo(0f)
+            try { grow.animateTo(1f, tween(GROW_MS, easing = Motion.emphasizedIn)) } finally { from = null }
+        }
+    }
+    val growing = { if (from != null) grow.value else 1f }
     // the mini player swiped sideways
     val swipe = remember(v.id) { Animatable(0f) }
     val list = remember(v.id) { androidx.compose.foundation.lazy.LazyListState() }
@@ -986,7 +1010,7 @@ fun WatchSheet(app: AppState, expanded: Boolean, under: Boolean, pill: Boolean, 
     val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(d)
     val full by remember { androidx.compose.runtime.derivedStateOf { f.value < 0.02f } }
     val mini by remember { androidx.compose.runtime.derivedStateOf { f.value > 0.98f } }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         val w = constraints.maxWidth.toFloat()
         val miniH = with(d) { MINI_H.toPx() }
         val miniW = miniH * 16f / 9f
@@ -1064,7 +1088,7 @@ fun WatchSheet(app: AppState, expanded: Boolean, under: Boolean, pill: Boolean, 
         DisposableEffect(playerHaze) { app.playerHaze = playerHaze; onDispose { if (app.playerHaze === playerHaze) app.playerHaze = null } }
         // the page behind the video: fades as the sheet folds away, and holds the touches while open
         if (!mini) Box(
-            Modifier.fillMaxSize().graphicsLayer { alpha = (1f - f.value * 1.15f).coerceIn(0f, 1f) }.background(c.background)
+            Modifier.fillMaxSize().graphicsLayer { alpha = (1f - f.value * 1.15f).coerceIn(0f, 1f) * growing() }.background(c.background)
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
             if (LocalLook.current == 3) Backdrop(v.thumb, Modifier.fillMaxWidth().height(560.dp))
@@ -1072,7 +1096,7 @@ fun WatchSheet(app: AppState, expanded: Boolean, under: Boolean, pill: Boolean, 
         // what is under the video: comes along down and fades out early
         if (!mini) Box(
             Modifier.fillMaxSize().padding(top = with(d) { (top + videoH).toDp() })
-                .graphicsLayer { translationY = f.value * range; alpha = (1f - f.value * 2.5f).coerceIn(0f, 1f) },
+                .graphicsLayer { translationY = f.value * range + (1f - growing()) * 64.dp.toPx(); alpha = (1f - f.value * 2.5f).coerceIn(0f, 1f) * growing() },
         ) {
             // the open video page covers the page the glass blurs: its menus, panels and messages blur this one
             // instead (its list is the source, PhoneBody)
@@ -1116,6 +1140,18 @@ fun WatchSheet(app: AppState, expanded: Boolean, under: Boolean, pill: Boolean, 
         // the video: its size and place for this frame, worked out while laying out (nothing recomposes)
         val box = Modifier.layout { m, _ ->
             val k = f.value
+            val r = from
+            if (r != null) {
+                // growing out of the tapped picture: from its place and size to the top of the page
+                val g = grow.value
+                val p = m.measure(androidx.compose.ui.unit.Constraints.fixed((r.width + (w - r.width) * g).toInt().coerceAtLeast(1),
+                    (r.height + (videoH - r.height) * g).toInt().coerceAtLeast(1)))
+                return@layout layout(p.width, p.height) {
+                    p.placeWithLayer((r.left * (1f - g)).toInt(), (r.top + (top - r.top) * g).toInt()) {
+                        shape = RoundedCornerShape(GROW_R.toPx() * (1f - g)); clip = true
+                    }
+                }
+            }
             val bw = (w + (miniW - w) * k).toInt().coerceAtLeast(1)
             val bh = (videoH + (miniH - 2.dp.toPx() - videoH) * k).toInt().coerceAtLeast(1)
             val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(bw, bh))

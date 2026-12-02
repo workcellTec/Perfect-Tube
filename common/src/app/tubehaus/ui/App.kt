@@ -382,7 +382,12 @@ private fun Shell(app: AppState, safeTop: Modifier = Modifier) {
     var topPx by remember { mutableIntStateOf(0) }
     // a phone: the top bar's glass runs up under the status bar, and only what is below it slides away
     val statusPx = androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top).getTop(LocalDensity.current)
-    fun topMove() = if (showTop) (topPx - statusPx).coerceAtLeast(0) else 0
+    // Perfect Tube: a page's row pinned under the bar (a channel's tabs, once scrolled up there), in its glass
+    val pin = app.pinRow?.takeIf { slide && showTop && it.page == cur }
+    val pinned by remember(pin, statusPx) { androidx.compose.runtime.derivedStateOf { pin != null && pin.y < topPx - hide * (topPx - statusPx).coerceAtLeast(0) } }
+    var pinPx by remember { mutableIntStateOf(0) }
+    val rowPx = if (pinned) pinPx else 0
+    fun topMove(): Int = if (showTop) (topPx + rowPx - statusPx).coerceAtLeast(0) else 0
     val inset = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(LocalDensity.current)
     // the side menu folded away: a small menu button brings it back (in the top bar, or above the video)
     val railCollapsed = !compact && app.store.settings.state.collectAsState().value.railCollapsed
@@ -444,10 +449,20 @@ private fun Shell(app: AppState, safeTop: Modifier = Modifier) {
             // under that strip, which stays, and what goes under it is cut off there
             if (slide) Box(Modifier.onSizeChanged { topPx = it.height }.offset { IntOffset(0, -(hide * topMove()).roundToInt()) }) {
                 // without the glass the bar is the page's colour, so it draws the glow on itself, where the page has it
-                Box(Modifier.matchParentSize().fadeBottom(TOP_FADE).glass(page, alpha = 0.58f - 0.2f * glowK)
+                // (as tall as the bar and the pinned row, taking no room itself)
+                Box(Modifier.fillMaxWidth().layout { m, c ->
+                    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth, topPx + rowPx))
+                    layout(p.width, 0) { p.place(0, 0) }
+                }.fadeBottom(TOP_FADE).glass(page, alpha = 0.58f - 0.2f * glowK)
                     .then(if (haze == null && glowK > 0f) Modifier.drawBehind { translate(top = hide * topMove()) { drawGlow(glow, glowAt) } } else Modifier))
                 Box(Modifier.drawWithContent { clipRect(top = statusPx + hide * topMove()) { this@drawWithContent.drawContent() } }
                     .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top))) { bar() }
+                if (pinned) Box(Modifier.fillMaxWidth().layout { m, c ->
+                    val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                    layout(p.width, 0) { p.place(0, topPx) }
+                }.drawWithContent { clipRect(top = statusPx + hide * topMove() - topPx, bottom = Float.MAX_VALUE) { this@drawWithContent.drawContent() } }) {
+                    Box(Modifier.fillMaxWidth().onSizeChanged { pinPx = it.height }) { pin!!.content() }
+                }
             }
             else AnimatedVisibility(navShown || !autoHide, enter = expandVertically(), exit = shrinkVertically()) { bar() }
         } },
@@ -861,7 +876,8 @@ val LocalSideComments = compositionLocalOf { false }
 /**
  * The Perfect Tube mark: three stacked rounded plates (as in Perfect Music), the front one dark with a play
  * button and a progress bar. It takes the theme's accent, so it changes with the chosen look and colours.
- * [build] (0..1), the opening's: the plates drop in one after another, the play button pops and the bar fills.
+ * [build] (0..1), the opening's: the plates fall one onto another, landing with a little hop (Perfect Tube, round
+ * 5: "placas caindo"), the play button pops and the bar fills.
  */
 @Composable
 fun PerfectTubeMark(modifier: Modifier = Modifier, build: (() -> Float)? = null) {
@@ -875,30 +891,28 @@ fun PerfectTubeMark(modifier: Modifier = Modifier, build: (() -> Float)? = null)
         // each part's own 0..1 within the build, eased out; [pop] goes a little past its size and back
         fun part(from: Float, to: Float): Float { val x = ((t - from) / (to - from)).coerceIn(0f, 1f); return 1f - (1f - x) * (1f - x) * (1f - x) }
         fun pop(x: Float): Float { val c = 2.2f; val y = x - 1f; return 1f + (c + 1f) * y * y * y + c * y * y }
+        // how far a falling plate still is above its place (grid units): it speeds up as it falls, then hops once
+        fun drop(x: Float): Float = if (x < 0.72f) DROP_FROM * (1f - (x / 0.72f) * (x / 0.72f))
+            else -DROP_HOP * kotlin.math.sin((x - 0.72f) / 0.28f * kotlin.math.PI.toFloat())
         withTransform({
             translate((size.width - 300f * s) / 2f, (size.height - 300f * s) / 2f)
             scale(s, s, pivot = Offset.Zero)
             translate(-60f, -70f)
         }) {
-            // a plate dropping in from above, growing to its size as it lands
-            fun plate(c: Color, at: Offset, sz: Size, r: Float, p: Float, outline: Boolean = false) {
-                if (p <= 0f) return
-                val k = 0.85f + 0.15f * p
-                withTransform({
-                    translate(0f, -60f * (1f - p))
-                    scale(k, k, pivot = Offset(at.x + sz.width / 2f, at.y + sz.height / 2f))
-                }) {
-                    drawRoundRect(c, at, sz, CornerRadius(r), alpha = p)
-                    if (outline) drawRoundRect(color, at, sz, CornerRadius(r), style = Stroke(7f), alpha = p)
+            // a plate falling from above onto the ones before it ([x] its own 0..1, not eased: [drop] has the fall)
+            fun plate(c: Color, at: Offset, sz: Size, r: Float, x: Float, outline: Boolean = false) {
+                if (x <= 0f) return
+                val a = (x * 4f).coerceAtMost(1f)
+                withTransform({ translate(0f, -drop(x)) }) {
+                    drawRoundRect(c, at, sz, CornerRadius(r), alpha = a)
+                    if (outline) drawRoundRect(color, at, sz, CornerRadius(r), style = Stroke(7f), alpha = a)
                 }
             }
-            plate(tones.back, Offset(130f, 80f), Size(215f, 215f), 56f, part(0f, 0.3f))
-            plate(tones.mid, Offset(102f, 112f), Size(213f, 213f), 56f, part(0.12f, 0.42f))
-            val front = part(0.24f, 0.55f)
-            if (front > 0f) withTransform({ val k = 0.4f + 0.6f * pop(front); scale(k, k, pivot = Offset(180f, 251.5f)) }) {
-                drawRoundRect(MarkPlate, Offset(75f, 148f), Size(210f, 207f), CornerRadius(54f), alpha = front)
-                drawRoundRect(color, Offset(75f, 148f), Size(210f, 207f), CornerRadius(54f), style = Stroke(7f), alpha = front)
-            }
+            fun span(from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
+            plate(tones.back, Offset(130f, 80f), Size(215f, 215f), 56f, span(0f, 0.26f))
+            plate(tones.mid, Offset(102f, 112f), Size(213f, 213f), 56f, span(0.14f, 0.4f))
+            val front = span(0.28f, 0.54f)
+            plate(MarkPlate, Offset(75f, 148f), Size(210f, 207f), 54f, front, outline = true)
             val btn = part(0.5f, 0.68f)
             if (btn > 0f) withTransform({ val k = pop(btn); scale(k, k, pivot = Offset(184f, 231f)) }) {
                 drawPath(play, color, alpha = btn)
@@ -917,6 +931,10 @@ fun PerfectTubeMark(modifier: Modifier = Modifier, build: (() -> Float)? = null)
 }
 
 private val MarkPlate = Color(0xFF19191C)
+
+/** the opening's falling plates: how high above their places they start, and their hop on landing (grid units) */
+private const val DROP_FROM = 240f
+private const val DROP_HOP = 10f
 
 /** the mark's plates and bar: the accent's hue at fixed lightness, darker for the plates behind */
 private class MarkTones(accent: Color) {
@@ -949,10 +967,9 @@ private class MarkTones(accent: Color) {
 private var introDone = false
 
 /**
- * The opening: the mark builds itself in the middle (its three plates drop in one after another, the play
+ * The opening: the mark builds itself in the middle (its three plates fall one onto another, the play
  * button pops and the bar under it fills as the app loads), with a glow swelling behind it; the name rises
- * under it, holds a beat, and the whole thing rushes toward you and fades into the page (already loading
- * underneath). About two seconds.
+ * under it, holds a beat, and it all fades into the page (already loading underneath). About two seconds.
  */
 @Composable
 private fun OpeningIntro(app: AppState) {
@@ -960,19 +977,20 @@ private fun OpeningIntro(app: AppState) {
     val build = remember { Animatable(0f) }
     val word = remember { Animatable(0f) }
     val glow = remember { Animatable(0f) }
-    val zoom = remember { Animatable(0f) }
+    val leave = remember { Animatable(0f) }
     var gone by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (app.platform.weak) {
             // a small TV stick: everything at once and a short fade
             build.snapTo(1f); word.snapTo(1f)
-            delay(400); zoom.animateTo(1f, tween(250))
+            delay(400); leave.animateTo(1f, tween(250))
         } else {
             launch { glow.animateTo(1f, tween(900, easing = Motion.out)) }
             launch { delay(700); word.animateTo(1f, tween(380, easing = Motion.out)) }
             build.animateTo(1f, tween(1100, easing = androidx.compose.animation.core.LinearEasing))
-            delay(260)
-            zoom.animateTo(1f, tween(480, easing = androidx.compose.animation.core.CubicBezierEasing(0.55f, 0f, 0.9f, 0.4f)))
+            // Perfect Tube: a moment with the mark whole, then it fades into the app (the old zoom through it went)
+            delay(300)
+            leave.animateTo(1f, tween(320, easing = Motion.standard))
         }
         introDone = true
         gone = true
@@ -980,16 +998,16 @@ private fun OpeningIntro(app: AppState) {
     if (gone) return
     val c = MaterialTheme.colorScheme
     Box(
-        Modifier.fillMaxSize().graphicsLayer { alpha = (1f - zoom.value * 1.25f).coerceIn(0f, 1f) }.background(c.background)
+        Modifier.fillMaxSize().graphicsLayer { alpha = 1f - leave.value }.background(c.background)
             // nothing under it takes a tap while it shows
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
         contentAlignment = Alignment.Center,
     ) {
         // the soft light behind the mark, swelling as it builds
-        Box(Modifier.size(320.dp).graphicsLayer { val k = 0.5f + 0.7f * glow.value + 2.5f * zoom.value; scaleX = k; scaleY = k; alpha = glow.value * 0.55f }
+        Box(Modifier.size(320.dp).graphicsLayer { val k = 0.5f + 0.7f * glow.value; scaleX = k; scaleY = k; alpha = glow.value * 0.55f }
             .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.35f), Color.Transparent))))
         Column(
-            Modifier.graphicsLayer { val k = 1f + 5f * zoom.value * zoom.value; scaleX = k; scaleY = k },
+            Modifier,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             PerfectTubeMark(Modifier.size(132.dp), build = { build.value })

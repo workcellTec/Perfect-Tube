@@ -41,6 +41,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -111,6 +115,26 @@ fun ChannelScreen(app: AppState, id: String, name: String) {
         if (head == null || tab == null) head = c
         return c
     }
+    // the tabs: pills, the open one filled (the web 1.0's channel tabs), and the search in the channel
+    val tabRow: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val open = if (tab == null) 0 else tabs.indexOfFirst { it.params == tab }.coerceAtLeast(0)
+            Row(
+                Modifier.weight(1f).horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                tabs.forEachIndexed { i, t -> Chip(i == open, onClick = { pick(t) }, label = t.title) }
+            }
+            if (head?.searchable == true) IconButton(onClick = { searching = true }) { Icon(Sym.Search.outline, tr("Search this channel")) }
+        }
+    }
+    // Perfect Tube: a phone's top bar keeps the tabs under itself, in its glass, once they scroll up there
+    val page = app.stack.lastOrNull { it is Screen.Channel && it.id == id }
+    val latestRow by androidx.compose.runtime.rememberUpdatedState(tabRow)
+    val pin = remember(page) { page?.let { PinRow(it) { latestRow() } } }
+    if (pin != null) DisposableEffect(pin) { app.pinRow = pin; onDispose { if (app.pinRow === pin) app.pinRow = null } }
+    // a search in the channel (no tabs then) lets go of it
+    if (pin != null && (searching || tabs.isEmpty())) SideEffect { pin.y = Float.MAX_VALUE }
     val header: @Composable () -> Unit = {
         ChannelHeader(app, id, name, head, onAbout = { about = true })
         if (searching) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -123,16 +147,10 @@ fun ChannelScreen(app: AppState, id: String, name: String) {
                 trailingIcon = { IconButton(onClick = { if (draft.isNotBlank()) query = draft.trim() }) { Icon(Sym.Search.outline, tr("Search")) } },
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
-        } else if (tabs.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-            val open = if (tab == null) 0 else tabs.indexOfFirst { it.params == tab }.coerceAtLeast(0)
-            // pills, the open one filled (the web 1.0's channel tabs)
-            Row(
-                Modifier.weight(1f).horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                tabs.forEachIndexed { i, t -> Chip(i == open, onClick = { pick(t) }, label = t.title) }
-            }
-            if (head?.searchable == true) IconButton(onClick = { searching = true }) { Icon(Sym.Search.outline, tr("Search this channel")) }
+        } else if (tabs.isNotEmpty()) Box(Modifier.onGloballyPositioned { pin?.y = it.positionInRoot().y }) {
+            tabRow()
+            // scrolled out of the list: it stays pinned under the top bar
+            if (pin != null) DisposableEffect(pin) { onDispose { pin.y = Float.NEGATIVE_INFINITY } }
         }
     }
     when (kind) {
