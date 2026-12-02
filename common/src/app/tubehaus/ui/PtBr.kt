@@ -6,6 +6,11 @@ package app.tubehaus.ui
 // python3 tools/pt-br-faltando.py
 
 internal val PT_BR by lazy { mapOf(
+    // Tela Você: esconder as playlists
+    "Playlists on You" to "Playlists na tela Você",
+    "Watch later, Liked videos and your playlists on the You page. Nothing is deleted" to "Assistir mais tarde, Vídeos marcados com gostei e suas playlists na tela Você. Nada é apagado",
+    "Hide" to "Esconder",
+    "Playlists hidden. To show them again: Settings → Display & theme → Playlists on You" to "Playlists escondidas. Para mostrar de novo: Configurações → Tela e tema → Playlists na tela Você",
     // Configurações: Feeds e foco
     "Fade watched videos" to "Esmaecer vídeos assistidos",
     "In Subscriptions, videos you've watched are drawn faded" to "Em Inscrições, os vídeos que você já assistiu ficam esmaecidos",

@@ -45,6 +45,7 @@ object AccountText {
         "They stay on your account and in YouTube Music. \"Show in the app\" brings one back with the video playlists." to
             "Elas continuam na sua conta e no YouTube Music. \"Mostrar no app\" traz uma de volta junto com as playlists de vídeo.",
         "Show in the app" to "Mostrar no app",
+        "Last separation:" to "Última separação:",
         "Move to Music" to "Mover para Música",
         "It leaves the app; it stays on your account and in YouTube Music" to "Sai do app; continua na sua conta e no YouTube Music",
         "Moved to Music. To bring it back: Settings → Google account" to "Movida para Música. Para trazer de volta: Configurações → Conta Google",

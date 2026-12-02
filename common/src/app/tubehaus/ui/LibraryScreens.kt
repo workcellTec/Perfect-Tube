@@ -356,6 +356,7 @@ fun LibraryScreen(app: AppState) {
         if (newPl) NameDialog(tr("New playlist"), "", { newPl = false }) { app.store.newPlaylist(it, null) }
         return
     }
+    val hidePlaylists = app.store.settings.state.collectAsState().value.hidePlaylists
     // as music apps lay it out: the recap first, then what you watched, then rounded boxes of lists
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { RecapCard(app) }
@@ -383,8 +384,8 @@ fun LibraryScreen(app: AppState) {
                     videos(saved.items.keys.count { it !in songs }) + if (busy > 0) " (+$busy)" else "") { app.go(Screen.Downloads) }
             }
         }
-        item { GroupLabel(tr("Playlists")) }
-        item {
+        if (!hidePlaylists) item { GroupLabel(tr("Playlists")) }
+        if (!hidePlaylists) item {
             RowGroup {
                 for ((id, p) in lib.playlists.entries.sortedByDescending { it.value.updated }) {
                     GroupRow(Sym.PlaylistPlay.outline, p.title, videos(p.items.size)) { app.go(Screen.Local(id)) }
@@ -409,6 +410,7 @@ private fun YouPage(app: AppState, lib: app.tubehaus.data.Library, downloads: St
     val c = MaterialTheme.colorScheme
     val profile = app.store.settings.value.profile
     val hide = app.store.settings.value.hideThumbs
+    val hidePlaylists = app.store.settings.state.collectAsState().value.hidePlaylists
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         // who: the Google account when one is connected (its picture and name, as YouTube's "You"), else the
         // profile in use (Settings > Profiles); then the account's shortcuts as pills
@@ -459,8 +461,12 @@ private fun YouPage(app: AppState, lib: app.tubehaus.data.Library, downloads: St
             }
         }
         // Playlists: Watch later and Liked first, as YouTube puts them, then yours, then a new one
-        item {
-            YouShelf(tr("Playlists"), tr("New playlist")) { newPlaylist() }
+        // (Perfect Tube: a fileira pode ser escondida, aqui mesmo ou em Configurações → Tela e tema)
+        if (!hidePlaylists) item {
+            YouShelf(tr("Playlists"), tr("New playlist"), extra = tr("Hide") to {
+                app.store.settings.update { it.copy(hidePlaylists = true) }
+                app.toast(tr("Playlists hidden. To show them again: Settings → Display & theme → Playlists on You"))
+            }) { newPlaylist() }
             val lists = buildList {
                 add(Triple("wl", tr("Watch later"), lib.wl))
                 add(Triple("likes", tr("Liked videos"), lib.likes))
@@ -528,9 +534,12 @@ private fun YouPill(icon: ImageVector, label: String, onClick: () -> Unit) {
 
 /** a shelf's name with YouTube's outlined "View all" pill at the right */
 @Composable
-private fun YouShelf(title: String, action: String = tr("View all"), onAll: () -> Unit) {
+private fun YouShelf(title: String, action: String = tr("View all"), extra: Pair<String, () -> Unit>? = null, onAll: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        if (extra != null) Text(extra.first, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = 6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                .clickable(onClick = extra.second).padding(horizontal = 10.dp, vertical = 6.dp))
         Text(action, style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.RoundedCornerShape(50))

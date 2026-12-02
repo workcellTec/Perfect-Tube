@@ -103,6 +103,10 @@ data class AccountPrefs(
     val musicLists: Map<String, String> = emptyMap(),
     /** as playlists da conta que ficam no app sem perguntar de novo (decididas como de vídeo, ou trazidas de volta) */
     val videoLists: List<String> = emptyList(),
+    /** o que a última sincronização separou do YouTube Music, em texto para a tela (e para achar o erro) */
+    val musicReport: String = "",
+    /** já houve uma sincronização com a separação ligada (a primeira não espera as 6 horas) */
+    val musicSynced: Boolean = false,
 )
 
 /** O que as telas mostram. */
@@ -316,7 +320,10 @@ class GoogleAccount(
         ensureLoaded()
         if (session == null) return
         writer.kick()
-        if (Sys.nowMs() / 1000 - _view.value.prefs.lastSync < 6 * 3600) return
+        val p = _view.value.prefs
+        // a separação do YouTube Music acabou de chegar: sincroniza já, sem esperar as 6 horas
+        if (p.music && !p.musicSynced) { syncNow(); return }
+        if (Sys.nowMs() / 1000 - p.lastSync < 6 * 3600) return
         syncNow()
     }
 
@@ -350,9 +357,12 @@ class GoogleAccount(
     }
 
     /** a sincronização terminou (mesmo com alguma parte falhando) */
-    internal fun syncDone(person: String?) {
+    internal fun syncDone(person: String?, musicReport: String?) {
         if (person != loadedFor) return
-        updatePrefs { it.copy(lastSync = Sys.nowMs() / 1000, expired = false) }
+        updatePrefs { p ->
+            p.copy(lastSync = Sys.nowMs() / 1000, expired = false,
+                musicReport = musicReport ?: p.musicReport, musicSynced = p.musicSynced || musicReport != null)
+        }
     }
 
     internal val person: String? get() = loadedFor

@@ -547,6 +547,9 @@ private fun SettingsRows(
         r.row("display", tr("Music tab") + " music tabs") {
             Toggle(tr("Music tab"), tr("Music in the tabs"), !s.hideMusicTab) { b -> set { it.copy(hideMusicTab = !b) } }
         }
+        r.row("display", tr("Playlists on You") + " playlists") {
+            Toggle(tr("Playlists on You"), tr("Watch later, Liked videos and your playlists on the You page. Nothing is deleted"), !s.hidePlaylists) { b -> set { it.copy(hidePlaylists = !b) } }
+        }
         // wherever there is a side menu (a computer, a tablet; not a phone or a TV): pages of the library added to it, below its tabs
         if (!compact && !app.platform.tv) for (key in RAIL_EXTRAS) {
             val t = railExtra(key) ?: continue

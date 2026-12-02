@@ -101,6 +101,8 @@ data class Settings(
     val rotateFull: Boolean = true,
     /** hidden by choice (#57): the Music tab, the AirPlay/cast button on the player, the logo in the top bar */
     val hideMusicTab: Boolean = false,
+    /** Perfect Tube: a fileira de Playlists (com Assistir mais tarde e Curtidas) some da tela Você; nada é apagado */
+    val hidePlaylists: Boolean = false,
     val hideCastButton: Boolean = false,
     val hideLogo: Boolean = false,
     /** Perfect Tube: a channel's page takes the colours of its banner */
