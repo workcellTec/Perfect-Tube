@@ -148,6 +148,7 @@ fun HomeScreen(app: AppState) {
         else { app.discover = discover; HomeCache.items.clear(); scope.launch { load(false) } }
     }
     HomeCtl.changed = { HomeCache.items.clear(); app.rec.clearCache(); scope.launch { load(false) } }
+    LeadVideo(app, Screen.Home, HomeCache.items.firstNotNullOfOrNull { (it as? Video)?.thumb })
     when {
         HomeCache.items.isEmpty() && loading -> Skeleton()
         HomeCache.items.isEmpty() && error != null -> Problem(error!!) { scope.launch { load(false) } }

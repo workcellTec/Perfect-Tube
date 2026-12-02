@@ -61,6 +61,7 @@ fun TopicScreen(app: AppState, key: String) {
     val pager = rememberPager("topic:$key", { YouTube.channel(id, null as String?).items }, { YouTube.browseMore(it) })
     val noShorts = app.noShorts
     val items: List<Item> = pager.items.filter { !(noShorts && it is Video && it.short) && !(it is Video && it.members) }
+    LeadVideo(app, Screen.Topic(key), items.firstNotNullOfOrNull { (it as? Video)?.thumb })
     // a topic opened from "More" has a title above it; the top tabs already say which one is open
     val titled = key !in TOP_TOPICS || app.platform.tv
     when {

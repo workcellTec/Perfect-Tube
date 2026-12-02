@@ -142,7 +142,6 @@ class AndroidPlatform(private val app: Application) : Platform {
         (app.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
             app.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
     }
-    override val blurs: Boolean get() = android.os.Build.VERSION.SDK_INT >= 31
     override val weak: Boolean by lazy {
         val am = app.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         // TV sticks with 1.5 to 2 GB (Chromecast HD, Fire TV Stick 4K Max) may give an app a large heap and still

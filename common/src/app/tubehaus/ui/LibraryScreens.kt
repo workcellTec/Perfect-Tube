@@ -128,6 +128,7 @@ fun SubsScreen(app: AppState) {
     val base = items.filter { (!it.short || !app.noShorts) && it.channelId in shown }
     // a group: its own short feed (unwatched, the last 7 days, every channel's newest first, at most 20)
     val feed = if (group != null) groupFeed(base, lib.hist.mapTo(HashSet()) { it.id }, app.store.settings.value.groupDays) else base
+    LeadVideo(app, Screen.Subs, feed.firstOrNull()?.thumb)
     // the row of pictures in the order YouTube keeps it: who uploaded last first; a dot for an unwatched upload of the last 3 days
     val watchedIds = remember(lib.hist) { lib.hist.mapTo(HashSet()) { it.id } }
     val latest = remember(items) { items.groupBy { it.channelId }.mapValues { (_, l) -> l.maxOf { it.publishedAt } } }
@@ -343,6 +344,7 @@ fun ManageSubsScreen(app: AppState) {
 @Composable
 fun LibraryScreen(app: AppState) {
     val lib by app.store.lib.state.collectAsState()
+    LeadVideo(app, Screen.Library, lib.hist.firstOrNull()?.video()?.thumb)
     var newPl by remember { mutableStateOf(false) }
     val saved by app.offline.saved.collectAsState()
     val songs = savedSongIds(app)

@@ -944,6 +944,17 @@ private val MINI_GAP = 6.dp
 private val MINI_R = 14.dp
 
 /**
+ * Perfect Tube: the phone's bottom bar as a floating pill of glass (Shell): this far in from the sides and up from
+ * Android's buttons, its corners this round; playing a video, the room in its top part the mini player sits in,
+ * [PILL_IN] in from the pill's edges
+ */
+internal val PILL_SIDE = 12.dp
+internal val PILL_FOOT = 10.dp
+internal val PILL_R = 28.dp
+private val PILL_IN = 6.dp
+internal val PILL_MINI = MINI_H + PILL_IN * 2
+
+/**
  * Phones: the video page as a sheet over the app, as in YouTube's app. The page under it
  * stays where it was. Pull the video down and it shrinks toward the bottom, following the finger, into
  * the mini player above the tabs; let go and it settles the way it was flung. Tap the mini player or
@@ -953,7 +964,7 @@ private val MINI_R = 14.dp
  * surface underneath, a native view on every system, follows it exactly.
  */
 @Composable
-fun WatchSheet(app: AppState, expanded: Boolean, barPx: () -> Int) {
+fun WatchSheet(app: AppState, expanded: Boolean, under: Boolean, pill: Boolean, barPx: () -> Int) {
     val pb = app.playback
     val v = pb.video ?: return
     val scope = rememberCoroutineScope()
@@ -967,10 +978,11 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: () -> Int) {
     val list = remember(v.id) { androidx.compose.foundation.lazy.LazyListState() }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val d = androidx.compose.ui.platform.LocalDensity.current
-    // the app's root already keeps clear of the status bar (safe drawing padding) except in full screen:
-    // counting it again here left a band as tall as the status bar above the video (#84)
+    // the app's root keeps clear of the status bar except in full screen and, Perfect Tube, a phone's Shell, which
+    // runs [under] it (its top bar's glass takes the strip): there the video starts below it. Counting it again
+    // anywhere else left a band as tall as the status bar above the video (#84)
     val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(d)
-    val top = if (app.fullscreen) statusTop else 0
+    val top = if (app.fullscreen || under) statusTop else 0
     val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(d)
     val full by remember { androidx.compose.runtime.derivedStateOf { f.value < 0.02f } }
     val mini by remember { androidx.compose.runtime.derivedStateOf { f.value > 0.98f } }
@@ -979,9 +991,10 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: () -> Int) {
         val miniH = with(d) { MINI_H.toPx() }
         val miniW = miniH * 16f / 9f
         val videoH = w * 9f / 16f
-        val side = with(d) { MINI_SIDE.toPx() }
+        // in the bottom bar's pill: inside its top part, in from its edges
+        val side = with(d) { (if (pill) PILL_SIDE + PILL_IN else MINI_SIDE).toPx() }
         val radius = with(d) { MINI_R.toPx() }
-        val miniTop = constraints.maxHeight - maxOf(barPx(), nav) - miniH - with(d) { MINI_GAP.toPx() }
+        val miniTop = constraints.maxHeight - maxOf(barPx(), nav) - miniH - with(d) { (if (pill) PILL_IN else MINI_GAP).toPx() }
         val range = (miniTop - top).coerceAtLeast(1f)
         val fling = with(d) { 900.dp.toPx() }
 
@@ -1068,20 +1081,21 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: () -> Int) {
             }
         }
         // the mini player's bar; the video sits on its left end. Frosted glass: the page shows blurred through
-        // it, with a thin light rim and no shadow (a shadow would show through as a dark smudge)
+        // it, with a thin light rim and no shadow (a shadow would show through as a dark smudge). In the bottom
+        // bar's pill it is clear, the pill's glass behind it
         val glassy = LocalHaze.current != null
         val rim = if (c.background.luminance() < 0.5f) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
         if (!full) Column(
-            Modifier.fillMaxWidth().padding(horizontal = MINI_SIDE).height(MINI_H)
+            Modifier.fillMaxWidth().padding(horizontal = with(d) { side.toDp() }).height(MINI_H)
                 .graphicsLayer {
                     translationY = miniTop
                     translationX = swipe.value
                     alpha = ((f.value - 0.6f) / 0.4f).coerceIn(0f, 1f) * fade()
-                    shadowElevation = if (glassy) 0f else 6.dp.toPx() * alpha
+                    shadowElevation = if (glassy || pill) 0f else 6.dp.toPx() * alpha
                     shape = RoundedCornerShape(MINI_R); clip = true
                 }
-                .glass(c.surfaceContainerHigh, alpha = 0.6f)
-                .then(if (glassy) Modifier.border(1.dp, rim, RoundedCornerShape(MINI_R)) else Modifier)
+                .then(if (pill) Modifier else Modifier.glass(c.surfaceContainerHigh, alpha = 0.6f))
+                .then(if (glassy && !pill) Modifier.border(1.dp, rim, RoundedCornerShape(MINI_R)) else Modifier)
                 .drag().clickable(enabled = mini) { app.go(Screen.Watch(v.id)) },
         ) {
             val st by app.player.state.collectAsState()
