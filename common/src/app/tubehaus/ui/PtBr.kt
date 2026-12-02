@@ -190,4 +190,7 @@ internal val PT_BR by lazy { mapOf(
     "Content" to "Conteúdo",
     "Account & data" to "Conta e dados",
     "More settings" to "Mais configurações",
+    // Textos em constantes (o pt-br-faltando.py só acha literais dentro de tr())
+    BOT_CHECK to "O YouTube está pedindo login nesta rede, o que costuma acontecer com VPN e data centers. Tente de novo sem VPN ou em outra rede.",
+    KIDS_TIME_UP to "Por hoje é só: o tempo de vídeo do modo infantil acabou.",
 ) }
