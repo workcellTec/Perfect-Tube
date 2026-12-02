@@ -155,8 +155,11 @@ data class Settings(
     val starAsked: Boolean = false,
     /** the playback method picked in the player: "" the usual order, else a client (YouTube.methods) */
     val playMethod: String = "",
-    /** Perfect Tube: a conta Google pede o vídeo quando o YouTube bloqueia todos os clientes (YouTube.useAccount) */
-    val playerAccount: Boolean = false,
+    /**
+     * Perfect Tube: com a conta Google conectada, ela pede o vídeo quando o YouTube bloqueia todos os clientes
+     * (YouTube.useAccount). Ligado de início; true desliga
+     */
+    val playerAccountOff: Boolean = false,
     /** the desktop window as it was left: size in dp, maximised */
     val winW: Int = 0,
     val winH: Int = 0,

@@ -331,7 +331,9 @@ class Playback(private val app: AppState) {
             } catch (e: YtError) {
                 errorAge = e.kind == YtError.Kind.AGE
                 error = when (e.kind) {
-                    YtError.Kind.LOGIN -> tr(BOT_CHECK)
+                    YtError.Kind.LOGIN -> e.message?.takeIf { it.startsWith(YouTube.ACCOUNT_REFUSED) }
+                        ?.let { tr("YouTube is blocking this network and refused your Google account too. Its answer:") + " " + it.removePrefix(YouTube.ACCOUNT_REFUSED) }
+                        ?: tr(BOT_CHECK)
                     YtError.Kind.AGE -> tr("This video has an age check, and YouTube only shows it to a signed-in account. You can watch it on YouTube.")
                     else -> e.message?.let { tr(it) }
                 }

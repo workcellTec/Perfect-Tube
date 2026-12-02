@@ -183,18 +183,28 @@ object YouTube {
     /**
      * Perfect Tube ([useAccount]): o vídeo pela conta Google conectada, depois de todos os clientes pedirem login.
      * Primeiro o cliente de TV (links travados, abertos pelo [Cipher]); se ele não der, o Safari do site, que com a
-     * conta traz a playlist HLS do vídeo, que toca sem token. null quando a conta também não consegue.
+     * conta traz a playlist HLS do vídeo, que toca sem token. null sem conta conectada; quando a conta também não
+     * consegue, um erro [ACCOUNT_REFUSED] com a resposta de cada caminho, para a tela de erro mostrar.
      */
     private suspend fun account(id: String): Stream? {
         if (InnerTube.signer?.invoke(Clients.TV) == null) {
             PlayerLog.note("conta: nenhuma conta Google conectada")
             return null
         }
-        if (Cipher.available) {
-            try { return tv(id, signed = true) } catch (x: YtError) { if (x.kind == YtError.Kind.NETWORK) throw x }
-        } else PlayerLog.note("conta: TV sem decifrador neste aparelho")
-        return try { safari(id) } catch (x: YtError) { if (x.kind == YtError.Kind.NETWORK) throw x; null }
+        val why = ArrayList<String>()
+        suspend fun way(name: String, f: suspend () -> Stream): Stream? = try { f() } catch (x: Exception) {
+            if (x is kotlinx.coroutines.CancellationException || (x is YtError && x.kind == YtError.Kind.NETWORK)) throw x
+            why += "$name: " + (x.message ?: x.toString()).take(140)
+            null
+        }
+        if (Cipher.available) way("TV") { tv(id, signed = true) }?.let { return it }
+        else why += "TV: sem decifrador neste aparelho"
+        way("Safari") { safari(id) }?.let { return it }
+        throw YtError(ACCOUNT_REFUSED + why.joinToString(" · "), YtError.Kind.LOGIN)
     }
+
+    /** o começo da mensagem do erro em que a conta Google também foi recusada ([account]) */
+    const val ACCOUNT_REFUSED = "account refused: "
 
     /** o site no Safari, pela conta: só a playlist HLS (os outros formatos do site pedem um token que o app não tem) */
     private suspend fun safari(id: String): Stream = PlayerLog.track(id, "WEB_SAFARI (conta)") {

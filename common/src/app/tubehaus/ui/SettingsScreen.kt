@@ -409,7 +409,7 @@ private class Rows(
 /** what Restore defaults puts back in each category's Advanced group: the settings marked advanced there */
 private val advDefaults: Map<String, (Settings, Settings) -> Settings> = mapOf(
     "display" to { x, d -> x.copy(tvMode = d.tvMode, hideBars = d.hideBars, hideLogo = d.hideLogo) },
-    "player" to { x, d -> x.copy(longBuffer = d.longBuffer, playerAccount = d.playerAccount, bufferMb = d.bufferMb) },
+    "player" to { x, d -> x.copy(longBuffer = d.longBuffer, playerAccountOff = d.playerAccountOff, bufferMb = d.bufferMb) },
     "quality" to { x, d -> x.copy(codec = d.codec, audioQuality = d.audioQuality) },
     "focus" to { x, d -> x.copy(groupDays = d.groupDays, subsHideAll = d.subsHideAll) },
 )
@@ -654,9 +654,9 @@ private fun SettingsRows(
         r.row("player", tr("Use my Google account when YouTube blocks") + " bot login conta account bloqueio", advanced = true) {
             val signedIn = app.account.view.collectAsState().value.signedIn
             Toggle(tr("Use my Google account when YouTube blocks"),
-                tr("Only when every other way is asked to sign in on this network. It usually works, but it is traffic from an unofficial app on your account: YouTube may warn, limit or suspend it. Off is safer.") +
+                tr("Only when every other way is asked to sign in on this network. It usually works, but it is traffic from an unofficial app on your account: YouTube may warn, limit or suspend it. Turn it off to keep the account out of the player.") +
                     if (signedIn) "" else " " + tr("Connect a Google account first."),
-                s.playerAccount) { b -> set { it.copy(playerAccount = b) } }
+                !s.playerAccountOff) { b -> set { it.copy(playerAccountOff = !b) } }
         }
         r.row("player", tr("Player diagnostics") + " log diagnóstico bot bloqueio ipv6", advanced = true) {
             SItem(tr("Player diagnostics"), tr("Each try to load a video: the way, YouTube's answer, the network and IPv4 or IPv6")) { dialog = "playerlog" }
