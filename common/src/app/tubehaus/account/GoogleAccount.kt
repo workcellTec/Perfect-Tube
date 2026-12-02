@@ -26,15 +26,16 @@ import okio.FileSystem
 import okio.Path
 import kotlin.concurrent.Volatile
 
-// Perfect Tube: a conta Google, só para LER o que é da pessoa no YouTube (inscrições, curtidas, Assistir mais
-// tarde, playlists, histórico e as recomendações do Início). Mesma receita do Perfect Music: os cookies da
-// página de login do Google e o cabeçalho SAPISIDHASH em cada chamada.
+// Perfect Tube: a conta Google. Lê o que é da pessoa no YouTube (inscrições, curtidas, Assistir mais tarde,
+// playlists, histórico e as recomendações do Início) e, com "Refletir no YouTube" ligado, leva para a conta o
+// que ela faz no app (AccountWrite.kt). Mesma receita do Perfect Music: os cookies da página de login do Google
+// e o cabeçalho SAPISIDHASH em cada chamada.
 //
 // Regras de segurança, todas aqui:
 // - a sessão (cookies) fica num arquivo criptografado pela plataforma (AccountHost.seal), separado da
 //   biblioteca, das configurações, das exportações e do servidor TubeHaus;
 // - os cabeçalhos só saem para www.youtube.com e music.youtube.com, e só nas chamadas signed do InnerTube
-//   (as listas da conta). O player, o Cast, o "Por perto" e o resto continuam anônimos;
+//   (as listas da conta e as mudanças da fase 2). O player, o Cast, o "Por perto" e o resto continuam anônimos;
 // - nada da sessão vai para log ou mensagem de erro.
 
 /** A sessão guardada (criptografada) de uma pessoa do aparelho. */
@@ -84,6 +85,18 @@ data class AccountPrefs(
     /** de qual conta é o [known] (o e-mail, ou o nome): entrar com outra conta começa do zero */
     val owner: String = "",
     val known: Known = Known(),
+    /** "Refletir no YouTube": o que a pessoa faz no app vai para a conta (desligado até ela ligar) */
+    val write: Boolean = false,
+    val wSubs: Boolean = true,
+    /** curtidas e "não gostei" */
+    val wRates: Boolean = true,
+    val wWl: Boolean = true,
+    val wPl: Boolean = true,
+    val wHist: Boolean = true,
+    /** playlists da conta que o YouTube não deixou mudar (salvas de outra pessoa): não se tenta de novo */
+    val readOnly: List<String> = emptyList(),
+    /** quantas mudanças o YouTube recusou desde o último "Sincronizar agora" */
+    val refused: Int = 0,
 )
 
 /** O que as telas mostram. */
@@ -98,6 +111,8 @@ data class AccountView(
     /** o erro da última tentativa (login ou sincronização), já em texto para a tela; "" sem erro */
     val error: String = "",
     val prefs: AccountPrefs = AccountPrefs(),
+    /** mudanças esperando para ir à conta */
+    val pending: Int = 0,
 )
 
 class GoogleAccount(
@@ -113,16 +128,20 @@ class GoogleAccount(
     @Volatile private var loadedFor: String? = null
     @Volatile private var session: Session? = null
     private val syncLock = Mutex()
+    private val writer = AccountWrite(this, scope)
 
     init {
-        // o InnerTube pede os cabeçalhos aqui em cada chamada signed
-        if (host != null) InnerTube.signer = ::headers
+        // o InnerTube pede os cabeçalhos aqui em cada chamada signed; a biblioteca avisa cada mudança de um toque
+        if (host != null) {
+            InnerTube.signer = ::headers
+            store.mirror = writer::change
+        }
     }
 
     // ------------------------------------------------------------------ arquivos da pessoa
     // Ficam na pasta da pessoa (a mesma de Store.folder), que não muda quando se troca de pessoa e que
     // Store.removePerson apaga inteira: quem sai do aparelho leva a sessão junto.
-    private fun folder(id: String) = dataDir / "people" / id.ifEmpty { "_first" }
+    internal fun folder(id: String) = dataDir / "people" / id.ifEmpty { "_first" }
     private fun sessionFile(id: String) = folder(id) / "google-account.bin"
     private fun prefsFile(id: String) = folder(id) / "google-account.json"
 
@@ -134,6 +153,7 @@ class GoogleAccount(
         val prefs = runCatching { prefsFile(id).readTextOrNull()?.let { storeJson.decodeFromString(AccountPrefs.serializer(), it) } }.getOrNull() ?: AccountPrefs()
         loadedFor = id
         publish(prefs, error = "")
+        writer.load()
     }
 
     private fun readSession(id: String): Session? {
@@ -158,12 +178,12 @@ class GoogleAccount(
         }.isSuccess
     }
 
-    private fun publish(prefs: AccountPrefs = _view.value.prefs, error: String = _view.value.error, syncing: Boolean = _view.value.syncing) {
+    private fun publish(prefs: AccountPrefs = _view.value.prefs, error: String = _view.value.error, syncing: Boolean = _view.value.syncing, pending: Int = _view.value.pending) {
         val s = session
         _view.value = AccountView(
             available = host != null, signedIn = s != null,
             name = s?.name.orEmpty(), email = s?.email.orEmpty(), photo = s?.photo.orEmpty(), handle = s?.handle.orEmpty(),
-            syncing = syncing, error = error, prefs = prefs,
+            syncing = syncing, error = error, prefs = prefs, pending = pending,
         )
     }
 
@@ -186,7 +206,9 @@ class GoogleAccount(
      * Os cabeçalhos de uma chamada como a conta. Só para o site do próprio YouTube: qualquer outro host
      * recebe null e a chamada falha como "sem conta", em vez de levar o cookie para fora.
      */
-    private fun headers(c: Client): Map<String, String>? {
+    private fun headers(c: Client): Map<String, String>? = signedHeaders(c)
+
+    internal fun signedHeaders(c: Client): Map<String, String>? {
         if (c.host != "www.youtube.com" && c.host != "music.youtube.com") return null
         ensureLoaded()
         val s = session ?: return null
@@ -242,11 +264,15 @@ class GoogleAccount(
         // a mesma conta de antes (sair e entrar, sessão expirada) continua de onde parou, e o que a pessoa
         // tirou no app não volta; outra conta começa do zero
         val owner = checked.email.ifEmpty { checked.name }
+        // o que esperava ir para outra conta não vai para esta
+        if (_view.value.prefs.owner != owner) writer.clear()
         updatePrefs { p ->
             val same = p.owner == owner
-            p.copy(expired = false, expiredHidden = false, owner = owner, lastSync = if (same) p.lastSync else 0, known = if (same) p.known else Known())
+            p.copy(expired = false, expiredHidden = false, owner = owner, lastSync = if (same) p.lastSync else 0, known = if (same) p.known else Known(),
+                readOnly = if (same) p.readOnly else emptyList(), refused = 0)
         }
         publish(error = "")
+        writer.kick()
         syncNow()
         return ""
     }
@@ -258,6 +284,7 @@ class GoogleAccount(
     fun signOut() {
         ensureLoaded()
         val id = loadedFor ?: return
+        writer.clear()
         session = null
         runCatching { FileSystem.SYSTEM.delete(sessionFile(id)) }
         host?.forgetWeb()
@@ -280,6 +307,7 @@ class GoogleAccount(
     fun syncSoon() {
         ensureLoaded()
         if (session == null) return
+        writer.kick()
         if (Sys.nowMs() / 1000 - _view.value.prefs.lastSync < 6 * 3600) return
         syncNow()
     }
@@ -288,6 +316,8 @@ class GoogleAccount(
     fun syncNow() {
         ensureLoaded()
         if (session == null) return
+        if (_view.value.prefs.refused > 0) updatePrefs { it.copy(refused = 0) }
+        writer.kick()
         scope.launch {
             if (!syncLock.tryLock()) return@launch
             try {
@@ -318,6 +348,70 @@ class GoogleAccount(
     }
 
     internal val person: String? get() = loadedFor
+
+    // ------------------------------------------------------------------ levar para a conta (AccountWrite)
+    internal fun prefsNow(): AccountPrefs { ensureLoaded(); return _view.value.prefs }
+
+    internal fun setPending(n: Int) { if (_view.value.pending != n) publish(pending = n) }
+
+    /** um pedido saiu: o que veio da conta passa a incluir (ou não) o item, para a sincronização não estranhar */
+    internal fun written(op: WriteOp) {
+        val on = op.value == "1"
+        updatePrefs { p ->
+            val k = p.known
+            p.copy(known = when (op.kind) {
+                "sub" -> k.copy(subs = if (on) (k.subs + op.id).distinct() else k.subs - op.id)
+                "rate" -> k.copy(likes = if (op.value == "LIKE") (listOf(op.id) + k.likes).distinct() else k.likes - op.id)
+                "pl" -> if (op.list == "WL") k.copy(wl = if (on) (listOf(op.id) + k.wl).distinct() else k.wl - op.id)
+                    else k.playlists[op.list]?.let { ids -> k.copy(playlists = k.playlists + (op.list to if (on) (ids + op.id).distinct() else ids - op.id)) } ?: k
+                "hist" -> k.copy(hist = (listOf(op.id) + k.hist).distinct().take(3000))
+                else -> k
+            })
+        }
+    }
+
+    /** o YouTube recusou um pedido: conta para a tela; renomear ou apagar recusado marca a playlist como só leitura */
+    internal fun refused(op: WriteOp) {
+        if (op.kind == "hist") return
+        updatePrefs { p ->
+            p.copy(refused = p.refused + 1, readOnly = if (op.kind == "plname" || op.kind == "pldel") (p.readOnly + op.list).distinct() else p.readOnly)
+        }
+    }
+
+    /** uma playlist que acabou de ser criada na conta já vem com estes vídeos */
+    internal fun knowPlaylist(id: String, ids: List<String>) {
+        updatePrefs { p -> p.copy(known = p.known.copy(playlists = p.known.playlists + (id to ids))) }
+    }
+
+    /** nada vai para a conta no modo infantil, nem o histórico com o histórico do app pausado */
+    internal fun blocked(kind: String): Boolean {
+        val s = store.settings.value
+        return s.kids || (kind == "hist" && s.historyOff)
+    }
+
+    /** o player assistiu [v] por 30 segundos: entra no histórico da conta, se a pessoa quer */
+    fun watched(v: Video) {
+        if (host == null || v.id.isEmpty()) return
+        writer.change("hist", v.id, true, "")
+    }
+
+    /** "Criar também na conta" aparece para playlists do app */
+    fun canCreate(): Boolean { val p = prefsNow(); return session != null && p.write && p.wPl }
+
+    /** "Criar também na conta": [done] recebe "" ou o erro */
+    fun createPlaylist(key: String, done: (String) -> Unit) = writer.create(store, key, done)
+
+    /** a playlist [key] da biblioteca muda também na conta */
+    fun mirrors(key: String): Boolean {
+        val p = prefsNow()
+        return session != null && p.write && p.wPl && key.startsWith(AccountSync.KEY_PREFIX) && key.removePrefix(AccountSync.KEY_PREFIX) !in p.readOnly
+    }
+
+    /** liga "Refletir no YouTube" (depois da confirmação) ou desliga; desligar descarta o que esperava */
+    fun setWrite(on: Boolean) {
+        updatePrefs { it.copy(write = on) }
+        if (on) writer.kick() else writer.clear()
+    }
 
     // ------------------------------------------------------------------ Início
     /** as recomendações do YouTube para a conta, quando a pessoa quer elas no Início; vazio sem conta */

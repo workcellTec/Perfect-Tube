@@ -45,13 +45,21 @@ O texto em inglês é a chave da tradução: `tr("Fade watched videos")`. No por
 - Textos guardados em constante (`BOT_CHECK`, `KIDS_TIME_UP`) o script não enxerga: a tradução usa a constante como chave
   no `PtBr.kt` (`BOT_CHECK to "..."`). Se o TubeHaus criar outra, procure com `grep -rn 'const val [A-Z_]* = "' common/src`.
 - Os textos da conta Google ficam em `account/AccountText.kt`, fora do `PtBr.kt`.
+- Num arquivo de tela, nunca escreva `app.tubehaus.<pacote>.X` dentro de uma função que tem a variável `app`:
+  o Kotlin lê como membro dela e a build quebra. Importe a classe.
 
 ## Conta Google
 
 Login pela página do próprio Google numa WebView (`GoogleLoginActivity`). O app guarda os cookies de `*.youtube.com`
 criptografados com a Android Keystore em `people/<pessoa>/google-account.bin`, e só os manda para `www.youtube.com` e
 `music.youtube.com`, nas chamadas `InnerTube.call(..., signed = true)` das listas da conta. **O player nunca usa a conta.**
-A sessão não entra em backup, exportação nem no servidor TubeHaus. É só leitura: nada volta para o YouTube.
+A sessão não entra em backup, exportação nem no servidor TubeHaus.
+
+Com "Refletir no YouTube" ligado (fase 2, `account/AccountWrite.kt`), cada mudança de um toque também vai para a conta:
+inscrever, curtir e "não gostei", Assistir mais tarde, as playlists que vieram da conta (chave `YT<id>`) e o histórico
+(um vídeo assistido por 30 s, por uma chamada `player` assinada à parte, só para o endereço de registro). Uma fila
+por pessoa (`people/<pessoa>/google-account-queue.json`), 5 s de espera para o "Desfazer", um pedido por vez, no
+máximo 60 por hora. Mudanças em massa (importações, "Remove watched videos", "Unsubscribe from all") não vão.
 
 Pontos de ligação no código do TubeHaus (reaplicar depois de um merge, se sumirem):
 
@@ -62,6 +70,9 @@ Pontos de ligação no código do TubeHaus (reaplicar depois de um merge, se sum
 | `android/src/main/AndroidManifest.xml` | atividade `.GoogleLoginActivity` |
 | `ui/AppState.kt` | `val account` e `rec.account` |
 | `ui/App.kt` | `app.account.syncSoon()` na abertura |
+| `data/Store.kt` | `mirror` e as chamadas dele em `subscribe`, `likeSong`, `setInList` (parâmetro `toAccount`), `renamePlaylist`, `deletePlaylist` |
+| `ui/Playback.kt` | `accountMs`: aos 30 s, `app.account.watched(v)` |
+| `ui/LibraryScreens.kt` | "Criar também na conta", "Só no app" e o aviso ao apagar; `toAccount = false` em "Remove watched videos" |
 | `rec/Recommend.kt` | `account`, `fromAccount()` e `mix()` no `home()` |
 | `ui/Home2.kt` | título da prateleira `"acct"` |
 | `ui/HomeScreen.kt` | `AccountExpiredBanner(app)` |

@@ -43,8 +43,9 @@ import androidx.compose.ui.unit.sp
 import app.tubehaus.account.AccountText.t
 import app.tubehaus.engine.Sys
 
-// Perfect Tube: as telas da conta Google (mockup aprovado em 2026-12-02). A conta fica em Configurações →
-// Seus dados; a mistura do Início em Feeds e foco; o aviso de sessão expirada no topo do Início.
+// Perfect Tube: as telas da conta Google (mockups aprovados em 2026-12-02: fase 1 e, para "Levar para a conta",
+// a fase 2). A conta fica em Configurações → Seus dados; a mistura do Início em Feeds e foco; o aviso de sessão
+// expirada no topo do Início; "Criar também na conta" no menu da playlist.
 
 /** Seus dados → Conta Google: entrar, ou a conta conectada com o que trazer dela e Sair */
 @Composable
@@ -55,6 +56,7 @@ internal fun GoogleAccountItems(app: AppState) {
     val historyOff = app.store.settings.state.collectAsState().value.historyOff
     var busy by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    var confirmWrite by remember { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (!v.signedIn) {
@@ -115,11 +117,36 @@ internal fun GoogleAccountItems(app: AppState) {
         Toggle(t("YouTube's recommendations"), t("They go into Home, as set in Feeds & focus"), v.prefs.home) { b ->
             acc.updatePrefs { it.copy(home = b) }; HomeCtl.changed()
         }
-        Note(t("The app only reads the account. Nothing you do here changes anything on YouTube, and videos play without the account."))
+        Text(t("Take to the account"), color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 8.dp))
+        Toggle(t("Reflect on YouTube"), t("What you do in the app also changes on your account"), v.prefs.write) { b ->
+            if (b) confirmWrite = true else acc.setWrite(false)
+        }
+        if (v.prefs.write) {
+            Toggle(t("Subscriptions"), t("Subscribe and unsubscribe"), v.prefs.wSubs) { b -> acc.updatePrefs { it.copy(wSubs = b) } }
+            Toggle(t("Likes and \"Dislike\""), t("Videos, Shorts and songs"), v.prefs.wRates) { b -> acc.updatePrefs { it.copy(wRates = b) } }
+            Toggle(tr("Watch later"), t("Save and remove"), v.prefs.wWl) { b -> acc.updatePrefs { it.copy(wWl = b) } }
+            Toggle(t("Playlists"), t("Only yours that are on the account"), v.prefs.wPl) { b -> acc.updatePrefs { it.copy(wPl = b) } }
+            Toggle(t("History"), if (historyOff) t("Off while the app's watch history is paused") else t("A video watched for 30 s goes into the account's history"),
+                v.prefs.wHist && !historyOff, enabled = !historyOff) { b -> acc.updatePrefs { it.copy(wHist = b) } }
+            if (v.pending > 0) Text(t("{n} changes waiting to go to the account").replace("{n}", "${v.pending}"),
+                fontSize = 13.sp, color = Color(0xFFE8C26A), modifier = Modifier.padding(start = 20.dp, top = 4.dp))
+            if (v.prefs.refused > 0) Text(t("{n} changes weren't accepted by YouTube").replace("{n}", "${v.prefs.refused}"),
+                fontSize = 13.sp, color = c.error, modifier = Modifier.padding(start = 20.dp, top = 4.dp))
+        }
+        Note(if (v.prefs.write) t("Each change goes to the account a few seconds later (time for \"Undo\"). \"Unsubscribe from all\" and imports stay in the app only. Videos keep playing without the account.")
+            else t("The app only reads the account. Nothing you do here changes anything on YouTube, and videos play without the account."))
         TextButton(onClick = { leaving = true }, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)) {
             Text(t("Sign out of the account"), color = c.error, fontWeight = FontWeight.SemiBold)
         }
     }
+    if (confirmWrite) AlertDialog(
+        onDismissRequest = { confirmWrite = false },
+        title = { Text(t("Reflect on YouTube?")) },
+        text = { Text(t("From now on, subscribing, likes, \"Dislike\", Watch later, your playlists and the history also change on your YouTube account.") + "\n\n" +
+            t("What is already in the app isn't sent, and bulk changes stay here. YouTube may find changes made by apps that aren't its own odd; the app sends them at a person's pace to avoid that.")) },
+        confirmButton = { TextButton(onClick = { confirmWrite = false; acc.setWrite(true) }) { Text(t("Turn on")) } },
+        dismissButton = { TextButton(onClick = { confirmWrite = false }) { Text(t("Not now")) } },
+    )
     if (leaving) AlertDialog(
         onDismissRequest = { leaving = false },
         title = { Text(t("Sign out of the account?")) },

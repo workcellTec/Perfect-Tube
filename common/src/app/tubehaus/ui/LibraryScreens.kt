@@ -1,6 +1,8 @@
 package app.tubehaus.ui
 
 import androidx.compose.material3.IconButton
+import app.tubehaus.account.AccountSync
+import app.tubehaus.account.AccountText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.aspectRatio
@@ -604,6 +606,11 @@ fun LocalListScreen(app: AppState, key: String) {
     var menu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     var clean by remember { mutableStateOf(false) }
+    // Perfect Tube: a conta Google (fase 2): playlist que muda também na conta, ou que pode ser criada lá
+    val acct by app.account.view.collectAsState()
+    val onAccount = pl != null && acct.signedIn && app.account.mirrors(key)
+    val canSend = pl != null && acct.signedIn && !key.startsWith(AccountSync.KEY_PREFIX) && app.account.canCreate()
+    var sending by remember { mutableStateOf(false) }
     val all = items.map { it.video() }
     // watched to the end (as the resume point counts it): what "Remove watched videos" takes away
     val watched = all.filter { v ->
@@ -627,7 +634,8 @@ fun LocalListScreen(app: AppState, key: String) {
     // moving by hand only makes sense in your own order with the whole list showing
     val movable = pl != null && sort == 0 && q.isEmpty()
     val total = all.sumOf { it.lengthSec.toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-    val line = tr("{n} videos").replace("{n}", "${items.size}") + if (total > 0) " · " + duration(total) else ""
+    val line = tr("{n} videos").replace("{n}", "${items.size}") + (if (total > 0) " · " + duration(total) else "") +
+        if (canSend) " · " + AccountText.t("Only in the app") else ""
     val canSave = LocalPlatform.current.canDownload
     val header: @Composable (Boolean) -> Unit = { panel ->
         ListHeader(
@@ -653,9 +661,26 @@ fun LocalListScreen(app: AppState, key: String) {
                 PillButton(tr("Rename"), height = 36.dp) { rename = true }
                 PillButton(tr("Delete"), height = 36.dp) { delete = true }
             }
-            if (all.isNotEmpty()) Box {
+            if (all.isNotEmpty() || canSend) Box {
                 PillButton(tr("More"), height = 36.dp) { menu = true }
                 androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                    if (canSend) androidx.compose.material3.DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(AccountText.t("Create on the account too"))
+                                Text(AccountText.t("It becomes a private playlist on YouTube, and changes go there"), fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                        enabled = !sending,
+                        onClick = {
+                            menu = false; sending = true
+                            app.account.createPlaylist(key) { err ->
+                                sending = false
+                                if (err.isNotEmpty()) app.toast(err) else { app.toast(AccountText.t("Created on your account")); app.back() }
+                            }
+                        },
+                    )
                     androidx.compose.material3.DropdownMenuItem(text = { Text(tr("Add all to queue")) }, onClick = {
                         menu = false
                         val pb = app.playback
@@ -700,6 +725,7 @@ fun LocalListScreen(app: AppState, key: String) {
     if (delete && pl != null) AlertDialog(
         onDismissRequest = { delete = false },
         title = { Text(tr("Delete this playlist?")) },
+        text = if (onAccount) { { Text(AccountText.t("It's deleted from your YouTube account too.")) } } else null,
         confirmButton = { TextButton(onClick = { delete = false; app.back(); app.store.deletePlaylist(key) }) { Text(tr("Delete")) } },
         dismissButton = { TextButton(onClick = { delete = false }) { Text(tr("Cancel")) } },
     )
@@ -707,7 +733,7 @@ fun LocalListScreen(app: AppState, key: String) {
         onDismissRequest = { clean = false },
         title = { Text(tr("Remove {n} watched videos from this list?").replace("{n}", "${watched.size}")) },
         text = { Text(tr("Videos you've watched to the end. They stay in your history.")) },
-        confirmButton = { TextButton(onClick = { clean = false; watched.forEach { app.store.setInList(key, it, false) } }) { Text(tr("Remove")) } },
+        confirmButton = { TextButton(onClick = { clean = false; watched.forEach { app.store.setInList(key, it, false, toAccount = false) } }) { Text(tr("Remove")) } },
         dismissButton = { TextButton(onClick = { clean = false }) { Text(tr("Cancel")) } },
     )
 }
