@@ -175,15 +175,37 @@ object YouTube {
         val e = first ?: YtError("This video can't be played")
         if (walled && e.kind == YtError.Kind.LOGIN) {
             BotWall.hit(id, e)
-            if (useAccount && Cipher.available && InnerTube.signer?.invoke(Clients.TV) != null) {
-                try { return tv(id, signed = true) } catch (x: YtError) { if (x.kind == YtError.Kind.NETWORK) throw x }
-            }
+            if (useAccount) account(id)?.let { return it }
         }
         throw e
     }
 
+    /**
+     * Perfect Tube ([useAccount]): o vídeo pela conta Google conectada, depois de todos os clientes pedirem login.
+     * Primeiro o cliente de TV (links travados, abertos pelo [Cipher]); se ele não der, o Safari do site, que com a
+     * conta traz a playlist HLS do vídeo, que toca sem token. null quando a conta também não consegue.
+     */
+    private suspend fun account(id: String): Stream? {
+        if (InnerTube.signer?.invoke(Clients.TV) == null) {
+            PlayerLog.note("conta: nenhuma conta Google conectada")
+            return null
+        }
+        if (Cipher.available) {
+            try { return tv(id, signed = true) } catch (x: YtError) { if (x.kind == YtError.Kind.NETWORK) throw x }
+        } else PlayerLog.note("conta: TV sem decifrador neste aparelho")
+        return try { safari(id) } catch (x: YtError) { if (x.kind == YtError.Kind.NETWORK) throw x; null }
+    }
+
+    /** o site no Safari, pela conta: só a playlist HLS (os outros formatos do site pedem um token que o app não tem) */
+    private suspend fun safari(id: String): Stream = PlayerLog.track(id, "WEB_SAFARI (conta)") {
+        val d = InnerTube.call("player", mapOf("videoId" to id, "contentCheckOk" to true, "racyCheckOk" to true), Clients.WEB_SAFARI, signed = true)
+        val s = parse(id, d, Clients.WEB_SAFARI) { null }
+        if (s.hls == null) throw YtError("No HLS playlist", YtError.Kind.UNAVAILABLE)
+        s.copy(video = emptyList(), audio = emptyList(), client = ACCOUNT)
+    }
+
     /** the TV client's answer, its locked links opened by [Cipher]; [signed]: pela conta Google (Perfect Tube, [useAccount]) */
-    private suspend fun tv(id: String, signed: Boolean = false): Stream = PlayerLog.track(id, if (signed) ACCOUNT else "TV") {
+    private suspend fun tv(id: String, signed: Boolean = false): Stream = PlayerLog.track(id, if (signed) "TV (conta)" else "TV") {
         val sts = Cipher.ready() ?: throw YtError("No player script", YtError.Kind.UNAVAILABLE)
         val ctx = kotlinx.serialization.json.buildJsonObject {
             put("contentPlaybackContext", kotlinx.serialization.json.buildJsonObject { put("signatureTimestamp", kotlinx.serialization.json.JsonPrimitive(sts)) })

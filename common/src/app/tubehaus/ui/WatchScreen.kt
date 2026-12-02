@@ -1,5 +1,7 @@
 package app.tubehaus.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import app.tubehaus.engine.Dislikes
@@ -312,7 +314,8 @@ private fun PlayerBox(
     ) {
         val v = pb.video
         when {
-            pb.error != null -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // a long message scrolls inside the video area instead of pushing the button out of it
+            pb.error != null -> Column(Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(pb.error!!, color = Color.White, textAlign = TextAlign.Center)
                 if (pb.errorAge) Button(onClick = { app.platform.openExternal("https://www.youtube.com/watch?v=" + (v?.id ?: "")) },
                     modifier = Modifier.padding(top = 12.dp)) { Text(tr("Open on YouTube")) }

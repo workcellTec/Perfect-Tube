@@ -200,6 +200,6 @@ internal val PT_BR by lazy { mapOf(
     "Nothing yet: play a video and come back." to "Nada ainda: abra um vídeo e volte aqui.",
 
     // Textos em constantes (o pt-br-faltando.py só acha literais dentro de tr())
-    BOT_CHECK to "O YouTube está pedindo login nesta rede. O app já tentou pelo outro tipo de endereço (IPv4/IPv6) e vai segurar as pré-cargas por alguns minutos para o bloqueio passar. Tente de novo daqui a pouco, use outra rede ou ligue \"Usar minha conta Google quando o YouTube bloquear\" em Configurações → Player.",
+    BOT_CHECK to "O YouTube está bloqueando esta rede (pede login). Espere uns minutos e tente de novo, ou use outra rede. Detalhes em Configurações → Player → Diagnóstico do player.",
     KIDS_TIME_UP to "Por hoje é só: o tempo de vídeo do modo infantil acabou.",
 ) }
