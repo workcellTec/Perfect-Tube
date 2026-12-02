@@ -69,6 +69,18 @@ inscrever, curtir e "não gostei", Assistir mais tarde, as playlists que vieram 
 por pessoa (`people/<pessoa>/google-account-queue.json`), 5 s de espera para o "Desfazer", um pedido por vez, no
 máximo 60 por hora. Mudanças em massa (importações, "Remove watched videos", "Unsubscribe from all") não vão.
 
+**YouTube Music à parte** (chave "Separar o YouTube Music", ligada por padrão; escolhas do Brendon em 2026-12-02:
+esconder de vez, maioria + mover na mão, tirar das curtidas e do histórico). A conta não diz onde uma playlist foi
+criada, então `AccountSync.musicTypes` pergunta ao YouTube Music (WEB_REMIX assinado) o `musicVideoType` de cada faixa:
+- playlist com 60% ou mais de ATV/OMV é de música: fica fora do app (`AccountPrefs.musicLists`, id -> nome) e não é
+  baixada. Decidida uma vez; as de vídeo com 5+ faixas ficam em `videoLists`. "Mover para Música" no menu da playlist
+  e "Mostrar no app" em Conta Google mudam isso. Nada vai para o YouTube (sem `mirror`);
+- curtidas: as faixas ATV de `VLLM` (e canais "- Topic") saem de "Vídeos marcados com gostei" e vão para as curtidas
+  da aba Música (`MusicData.liked`); clipes ficam nos vídeos;
+- histórico: as faixas ATV de `FEmusic_history` (e canais "- Topic") não entram nem ensinam o gosto.
+Só mexe no que veio da conta (`Known`). Sem resposta do YouTube Music, nada é separado naquela vez. Desligar a chave
+traz as playlists de volta; curtidas e histórico já separados ficam onde estão.
+
 Pontos de ligação no código do TubeHaus (reaplicar depois de um merge, se sumirem):
 
 | Onde | O quê |
@@ -80,7 +92,7 @@ Pontos de ligação no código do TubeHaus (reaplicar depois de um merge, se sum
 | `ui/App.kt` | `app.account.syncSoon()` na abertura |
 | `data/Store.kt` | `mirror` e as chamadas dele em `subscribe`, `likeSong`, `setInList` (parâmetro `toAccount`), `renamePlaylist`, `deletePlaylist` |
 | `ui/Playback.kt` | `accountMs`: aos 30 s, `app.account.watched(v)` |
-| `ui/LibraryScreens.kt` | "Criar também na conta", "Só no app" e o aviso ao apagar; `toAccount = false` em "Remove watched videos" |
+| `ui/LibraryScreens.kt` | "Criar também na conta", "Só no app", "Mover para Música" e o aviso ao apagar; `toAccount = false` em "Remove watched videos" |
 | `rec/Recommend.kt` | `account`, `fromAccount()` e `mix()` no `home()` |
 | `ui/Home2.kt` | título da prateleira `"acct"` |
 | `ui/HomeScreen.kt` | `AccountExpiredBanner(app)` |

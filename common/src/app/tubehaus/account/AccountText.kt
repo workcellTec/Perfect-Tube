@@ -38,6 +38,16 @@ object AccountText {
             "O Início mostra o que o YouTube recomenda para a sua conta; quando acabam, vêm as do app.",
         "Home uses only the app's own recommendations." to "O Início usa só as recomendações do próprio app.",
         "Likes and Watch later" to "Curtidas e Assistir mais tarde",
+        "Keep YouTube Music apart" to "Separar o YouTube Music",
+        "Music playlists stay out, and songs leave Liked videos and History" to "Playlists de música ficam de fora, e as músicas saem das curtidas e do histórico",
+        "{n} music playlists left out" to "{n} playlists de música de fora",
+        "Music playlists left out" to "Playlists de música de fora",
+        "They stay on your account and in YouTube Music. \"Show in the app\" brings one back with the video playlists." to
+            "Elas continuam na sua conta e no YouTube Music. \"Mostrar no app\" traz uma de volta junto com as playlists de vídeo.",
+        "Show in the app" to "Mostrar no app",
+        "Move to Music" to "Mover para Música",
+        "It leaves the app; it stays on your account and in YouTube Music" to "Sai do app; continua na sua conta e no YouTube Music",
+        "Moved to Music. To bring it back: Settings → Google account" to "Movida para Música. Para trazer de volta: Configurações → Conta Google",
         "Mix alternates the app's suggestions with the ones YouTube makes for your account, without repeating a video." to
             "Misturar intercala as sugestões do app com as que o YouTube faz para a sua conta, sem repetir vídeo.",
         "Mix" to "Misturar",

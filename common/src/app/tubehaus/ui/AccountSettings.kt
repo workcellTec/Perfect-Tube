@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,6 +61,7 @@ internal fun GoogleAccountItems(app: AppState) {
     var busy by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var confirmWrite by remember { mutableStateOf(false) }
+    var musicOut by remember { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
     // uma coluna só: a linha das Configurações (Segment) é uma Box, que empilharia as partes umas sobre as outras
     Column(Modifier.fillMaxWidth()) {
@@ -115,6 +119,10 @@ internal fun GoogleAccountItems(app: AppState) {
             Toggle(t("Subscriptions"), t("Added to the ones in the app"), v.prefs.subs) { b -> acc.updatePrefs { it.copy(subs = b) } }
             Toggle(t("Likes and Watch later"), t("They become lists in the Library"), v.prefs.lists) { b -> acc.updatePrefs { it.copy(lists = b) } }
             Toggle(t("Playlists"), t("Yours and the ones you saved"), v.prefs.playlists) { b -> acc.updatePrefs { it.copy(playlists = b) } }
+            Toggle(t("Keep YouTube Music apart"), t("Music playlists stay out, and songs leave Liked videos and History"), v.prefs.music) { b -> acc.setMusicApart(b) }
+            if (v.prefs.music && v.prefs.musicLists.isNotEmpty()) TextButton(onClick = { musicOut = true }, modifier = Modifier.padding(start = 8.dp)) {
+                Text(t("{n} music playlists left out").replace("{n}", "${v.prefs.musicLists.size}"), fontWeight = FontWeight.SemiBold)
+            }
             Toggle(t("History"), if (historyOff) t("Off while the app's watch history is paused") else t("Teaches the app's recommendations"),
                 v.prefs.hist && !historyOff, enabled = !historyOff) { b -> acc.updatePrefs { it.copy(hist = b) } }
             Toggle(t("YouTube's recommendations"), t("They go into Home, as set in Feeds & focus"), v.prefs.home) { b ->
@@ -150,6 +158,21 @@ internal fun GoogleAccountItems(app: AppState) {
             t("What is already in the app isn't sent, and bulk changes stay here. YouTube may find changes made by apps that aren't its own odd; the app sends them at a person's pace to avoid that.")) },
         confirmButton = { TextButton(onClick = { confirmWrite = false; acc.setWrite(true) }) { Text(t("Turn on")) } },
         dismissButton = { TextButton(onClick = { confirmWrite = false }) { Text(t("Not now")) } },
+    )
+    if (musicOut) AlertDialog(
+        onDismissRequest = { musicOut = false },
+        title = { Text(t("Music playlists left out")) },
+        text = {
+            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                Text(t("They stay on your account and in YouTube Music. \"Show in the app\" brings one back with the video playlists."),
+                    fontSize = 13.sp, lineHeight = 19.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
+                for ((id, name) in v.prefs.musicLists.entries.sortedBy { it.value.lowercase() }) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = { acc.showMusicList(id) }) { Text(t("Show in the app")) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { musicOut = false }) { Text(tr("Close")) } },
     )
     if (leaving) AlertDialog(
         onDismissRequest = { leaving = false },
