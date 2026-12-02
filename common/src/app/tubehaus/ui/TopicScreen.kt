@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
@@ -48,8 +49,8 @@ val TOPICS = linkedMapOf(
     "Fashion & beauty" to "UCrpQ4p1Ql_hG8rKXIKM1MOQ",
 )
 
-/** the topics that are tabs at the top on a phone; the rest are under "More" */
-val TOP_TOPICS = listOf("Live")
+/** the topics that are tabs at the top on a phone; the rest are under Explore (the compass) */
+val TOP_TOPICS = listOf("Live", "News", "Sports", "Gaming", "Learning")
 
 /** the screens the phone's top tabs switch between, all under Home in the bottom bar */
 fun Screen.underHome(): Boolean = this == Screen.Home || this == Screen.Subs || (this is Screen.Topic && key in TOP_TOPICS)
@@ -79,8 +80,8 @@ fun TopicScreen(app: AppState, key: String) {
 }
 
 /**
- * The phone's tabs under the top bar, as in YouTube's app: Home, Subscriptions, Music, Live and
- * More (the other topics). With the home feed turned off (focus) only Home and Subscriptions stay.
+ * The phone's tabs under the top bar, as in YouTube's app now: Explore (a compass: Discover and the
+ * other topics) first, then All, then the topics. With the home feed turned off (focus) only Home and Subscriptions stay.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,14 +105,15 @@ fun TopTabs(app: AppState) {
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
-        if (onHome) {
-            Chip(!app.discover, onClick = { HomeCtl.show(false) }, label = tr("All"))
-            Chip(app.discover, onClick = { HomeCtl.show(true) }, label = tr("Discover"), icon = Sym.Explore.outline)
-        }
-        screens.forEachIndexed { i, (s, label) -> TopTab(i == open, label) { app.go(s) } }
         if (discover) Box {
-            TopTab(false, tr("More")) { more = true }
+            Chip(onHome && app.discover, onClick = { more = true }, label = "", icon = Sym.Explore.outline)
             DropdownMenu(more, onDismissRequest = { more = false }) {
+                if (onHome) DropdownMenuItem(
+                    text = { Text(tr("Discover")) },
+                    leadingIcon = { Icon(Sym.Explore.outline, null) },
+                    onClick = { more = false; HomeCtl.show(true) },
+                    modifier = Modifier.padding(end = 24.dp),
+                )
                 for (k in TOPICS.keys) if (k !in TOP_TOPICS) DropdownMenuItem(
                     text = { Text(tr(k)) },
                     onClick = { more = false; app.go(Screen.Topic(k)) },
@@ -119,6 +121,8 @@ fun TopTabs(app: AppState) {
                 )
             }
         }
+        if (onHome) Chip(!app.discover, onClick = { HomeCtl.show(false) }, label = tr("All"))
+        screens.forEachIndexed { i, (s, label) -> TopTab(i == open, label) { app.go(s) } }
         // the desktop keeps the row to the pages, as YouTube's site: region and profiles are in Settings, and All again is a fresh feed
         if (onHome && (app.platform.touch || app.platform.tv)) {
             // a thin line between the pages and the feed's own settings

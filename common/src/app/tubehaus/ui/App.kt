@@ -272,8 +272,8 @@ internal fun railExtra(key: String): Tab? = when (key) {
 }
 
 /**
- * The tabs: on a phone, as in YouTube's app now, the bottom bar is Home, Shorts and Library, and
- * Subscriptions moved to the tabs at the top (TopTabs); the side menu of tablets, desktops and TVs keeps all four.
+ * The tabs: on a phone, as in YouTube's app now, the bottom bar ends with You (the library, as YouTube
+ * calls it there); the side menu of tablets, desktops and TVs keeps Library.
  */
 @Composable
 private fun tabs(app: AppState, phone: Boolean): List<Tab> {
@@ -282,7 +282,8 @@ private fun tabs(app: AppState, phone: Boolean): List<Tab> {
         if (app.noShorts) null else Tab(Screen.Shorts, tr("Shorts"), Sym.Bolt.fill, Sym.Bolt.outline),
         Tab(Screen.Subs, tr("Subscriptions"), Sym.Subscriptions.fill, Sym.Subscriptions.outline),
         if (app.store.settings.value.hideMusicTab) null else Tab(Screen.Music, tr("Music"), Sym.Music.fill, Sym.Music.outline),
-        Tab(Screen.Library, tr("Library"), Sym.VideoLibrary.fill, Sym.VideoLibrary.outline),
+        if (phone) Tab(Screen.Library, tr("You"), Sym.Person.fill, Sym.Person.outline)
+        else Tab(Screen.Library, tr("Library"), Sym.VideoLibrary.fill, Sym.VideoLibrary.outline),
     )
 }
 
