@@ -643,6 +643,8 @@ fun LocalListScreen(app: AppState, key: String) {
     val acct by app.account.view.collectAsState()
     val onAccount = pl != null && acct.signedIn && app.account.mirrors(key)
     val canSend = pl != null && acct.signedIn && !key.startsWith(AccountSync.KEY_PREFIX) && app.account.canCreate()
+    // YouTube Music à parte: uma playlist da conta que o app achou que era de vídeo sai daqui com um toque
+    val canMoveMusic = pl != null && acct.signedIn && acct.prefs.music && key.startsWith(AccountSync.KEY_PREFIX)
     var sending by remember { mutableStateOf(false) }
     val all = items.map { it.video() }
     // watched to the end (as the resume point counts it): what "Remove watched videos" takes away
@@ -694,7 +696,7 @@ fun LocalListScreen(app: AppState, key: String) {
                 PillButton(tr("Rename"), height = 36.dp) { rename = true }
                 PillButton(tr("Delete"), height = 36.dp) { delete = true }
             }
-            if (all.isNotEmpty() || canSend) Box {
+            if (all.isNotEmpty() || canSend || canMoveMusic) Box {
                 PillButton(tr("More"), height = 36.dp) { menu = true }
                 DropdownMenu(menu, { menu = false }) {
                     if (canSend) androidx.compose.material3.DropdownMenuItem(
@@ -712,6 +714,21 @@ fun LocalListScreen(app: AppState, key: String) {
                                 sending = false
                                 if (err.isNotEmpty()) app.toast(err) else { app.toast(AccountText.t("Created on your account")); app.back() }
                             }
+                        },
+                    )
+                    if (canMoveMusic) androidx.compose.material3.DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(AccountText.t("Move to Music"))
+                                Text(AccountText.t("It leaves the app; it stays on your account and in YouTube Music"), fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                        onClick = {
+                            menu = false
+                            app.account.hideMusicList(key)
+                            app.toast(AccountText.t("Moved to Music. To bring it back: Settings → Google account"))
+                            app.back()
                         },
                     )
                     androidx.compose.material3.DropdownMenuItem(text = { Text(tr("Add all to queue")) }, onClick = {

@@ -97,6 +97,12 @@ data class AccountPrefs(
     val readOnly: List<String> = emptyList(),
     /** quantas mudanças o YouTube recusou desde o último "Sincronizar agora" */
     val refused: Int = 0,
+    /** "Separar o YouTube Music": playlists de música não entram, e as músicas saem das curtidas e do histórico */
+    val music: Boolean = true,
+    /** as playlists de música da conta que ficam fora do app: id no YouTube -> nome */
+    val musicLists: Map<String, String> = emptyMap(),
+    /** as playlists da conta que ficam no app sem perguntar de novo (decididas como de vídeo, ou trazidas de volta) */
+    val videoLists: List<String> = emptyList(),
 )
 
 /** O que as telas mostram. */
@@ -270,7 +276,8 @@ class GoogleAccount(
         updatePrefs { p ->
             val same = p.owner == owner
             p.copy(expired = false, expiredHidden = false, owner = owner, lastSync = if (same) p.lastSync else 0, known = if (same) p.known else Known(),
-                readOnly = if (same) p.readOnly else emptyList(), refused = 0)
+                readOnly = if (same) p.readOnly else emptyList(), refused = 0,
+                musicLists = if (same) p.musicLists else emptyMap(), videoLists = if (same) p.videoLists else emptyList())
         }
         publish(error = "")
         writer.kick()
@@ -349,6 +356,41 @@ class GoogleAccount(
     }
 
     internal val person: String? get() = loadedFor
+
+    // ------------------------------------------------------------------ YouTube Music à parte
+    /** a sincronização separou playlists: [music] ficam fora do app, [video] ficam sem perguntar de novo */
+    internal fun classified(person: String?, music: Map<String, String>, video: List<String>) {
+        if (person != loadedFor || (music.isEmpty() && video.isEmpty())) return
+        updatePrefs { p ->
+            // o que a pessoa decidiu enquanto a sincronização rodava vale mais
+            val m = music.filterKeys { it !in p.videoLists }
+            p.copy(musicLists = p.musicLists + m, videoLists = (p.videoLists + video.filter { it !in p.musicLists }).distinct())
+        }
+    }
+
+    /** "Mover para Música": a playlist [key] da conta sai do app (nada muda no YouTube) */
+    fun hideMusicList(key: String) {
+        if (!key.startsWith(AccountSync.KEY_PREFIX)) return
+        val id = key.removePrefix(AccountSync.KEY_PREFIX)
+        val title = store.lib.value.playlists[key]?.title ?: return
+        // fora do Known também: trazida de volta, ela entra de novo inteira
+        updatePrefs { p ->
+            p.copy(musicLists = p.musicLists + (id to title), videoLists = p.videoLists - id, known = p.known.copy(playlists = p.known.playlists - id))
+        }
+        store.lib.update { l -> l.copy(playlists = l.playlists - key) }
+    }
+
+    /** "Mostrar no app": a playlist de música [id] volta na próxima sincronização, que já começa */
+    fun showMusicList(id: String) {
+        updatePrefs { p -> p.copy(musicLists = p.musicLists - id, videoLists = (p.videoLists + id).distinct()) }
+        syncNow()
+    }
+
+    /** liga ou desliga "Separar o YouTube Music" e sincroniza: desligado, o que estava fora volta */
+    fun setMusicApart(on: Boolean) {
+        updatePrefs { it.copy(music = on) }
+        syncNow()
+    }
 
     // ------------------------------------------------------------------ levar para a conta (AccountWrite)
     internal fun prefsNow(): AccountPrefs { ensureLoaded(); return _view.value.prefs }
