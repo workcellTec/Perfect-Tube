@@ -200,6 +200,7 @@ internal fun AccountCard(app: AppState) {
     if (!v.available) return
     var busy by remember { mutableStateOf(false) }
     var switching by remember { mutableStateOf(false) }
+    var logs by remember { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
     val open = { app.go(Screen.SettingsPage("data")) }
     val signIn = {
@@ -220,6 +221,7 @@ internal fun AccountCard(app: AppState) {
                         fontSize = 13.sp, color = if (v.prefs.expired) c.error else c.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                 }
             }
+            AppShortcuts(app) { logs = true }
             return@Column
         }
         Row(Modifier.fillMaxWidth().tvClickable(shape, onClick = open).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -253,7 +255,9 @@ internal fun AccountCard(app: AppState) {
             line()
             Shortcut(t("Switch account"), { switching = true }) { Icon(Sym.SwapVert.outline, null, Modifier.size(20.dp)) }
         }
+        AppShortcuts(app) { logs = true }
     }
+    if (logs) LogsDialog(app) { logs = false }
     if (switching) AlertDialog(
         onDismissRequest = { switching = false },
         title = { Text(t("Switch account?")) },
@@ -261,6 +265,18 @@ internal fun AccountCard(app: AppState) {
         confirmButton = { TextButton(onClick = { switching = false; acc.signOut(); HomeCtl.changed(); signIn() }) { Text(t("Switch")) } },
         dismissButton = { TextButton(onClick = { switching = false }) { Text(tr("Cancel")) } },
     )
+}
+
+/** a segunda fileira do cartão (3 + 2): procurar versão nova e os logs para compartilhar */
+@Composable
+private fun AppShortcuts(app: AppState, openLogs: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    androidx.compose.material3.HorizontalDivider(color = c.outlineVariant.copy(alpha = 0.5f))
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Shortcut(tr("Update app"), { app.toast(tr("Looking for a new version…")); app.checkForUpdates(now = true, quiet = false) }) { Icon(Sym.Bolt.outline, null, Modifier.size(20.dp)) }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(c.outlineVariant.copy(alpha = 0.5f)))
+        Shortcut(tr("Logs and records"), openLogs) { Icon(Sym.Transcript.outline, null, Modifier.size(20.dp)) }
+    }
 }
 
 /** um dos atalhos sob a conta: o ícone e o nome, um terço da largura */

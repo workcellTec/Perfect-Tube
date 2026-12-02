@@ -994,28 +994,45 @@ private fun SettingsRows(
             confirmButton = { TextButton(onClick = { app.store.clearHistory(); dialog = null }) { Text(tr("Clear")) } },
             dismissButton = { TextButton(onClick = { dialog = null }) { Text(tr("Cancel")) } },
         )
-        "playerlog" -> {
-            var log by remember { mutableStateOf(PlayerLog.text()) }
-            AlertDialog(
-                onDismissRequest = { dialog = null },
-                title = { Text(tr("Player diagnostics")) },
-                text = {
-                    Text(log.ifEmpty { tr("Nothing yet: play a video and come back.") },
-                        Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                        style = MaterialTheme.typography.bodySmall)
-                },
-                confirmButton = {
-                    TextButton(onClick = { app.platform.share("Perfect Tube: " + tr("Player diagnostics"), "$APP_NAME $VERSION\n" + log) }, enabled = log.isNotEmpty()) { Text(tr("Share")) }
-                },
-                dismissButton = {
-                    Row {
-                        TextButton(onClick = { PlayerLog.clear(); log = "" }) { Text(tr("Clear")) }
-                        TextButton(onClick = { dialog = null }) { Text(tr("Close")) }
-                    }
-                },
-            )
+        "playerlog" -> LogsDialog(app) { dialog = null }
+    }
+}
+
+/**
+ * Perfect Tube: "Logs e registros": o Diagnóstico do player (cada tentativa de abrir um vídeo e os fechamentos do
+ * app, que o TubeApp anota nele) e a última separação do YouTube Music, num texto só para compartilhar.
+ */
+@Composable
+internal fun LogsDialog(app: AppState, close: () -> Unit) {
+    var log by remember { mutableStateOf(PlayerLog.text()) }
+    val music = app.account.view.collectAsState().value.prefs.musicReport
+    val all = buildString {
+        append(log)
+        if (music.isNotEmpty()) {
+            if (isNotEmpty()) append("\n\n")
+            append(app.tubehaus.account.AccountText.t("Last separation:")).append('\n').append(music)
         }
     }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(tr("Logs and records")) },
+        text = {
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(all.ifEmpty { tr("Nothing yet: play a video and come back.") },
+                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { app.platform.share("Perfect Tube: " + tr("Logs and records"), "$APP_NAME $VERSION\n" + all) }, enabled = all.isNotEmpty()) { Text(tr("Share")) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { PlayerLog.clear(); log = "" }) { Text(tr("Clear")) }
+                TextButton(onClick = close) { Text(tr("Close")) }
+            }
+        },
+    )
 }
 
 /** a grey explanation under a setting */
