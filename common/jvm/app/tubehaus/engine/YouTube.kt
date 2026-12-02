@@ -61,6 +61,12 @@ object YouTube {
      */
     @Volatile var force: String = ""
 
+    /**
+     * Perfect Tube (Configurações → Player, desligado de início): quando todos os clientes pedem login, a conta Google
+     * conectada pede o vídeo pelo cliente de TV. Quase sempre passa, mas é tráfego de app não oficial na conta.
+     */
+    @Volatile var useAccount = false
+
     /** the ways this device can play a video, for the player's menu */
     val methods: List<String> get() = listOfNotNull("VISIONOS", "IOS_PRODUCER", "ANDROID_VR", "KIDS",
         if (Sabr.available) "SABR" else null, if (Cipher.available) "TV" else null)
@@ -93,14 +99,26 @@ object YouTube {
 
     /** opens the front door in the background (at start, a few seconds in, so the first video is fast too) */
     fun prewarm(delayMs: Long = 0) {
-        if (!Sabr.first || Sabr.warm || warming) return
+        if (!Sabr.first || Sabr.warm || warming || BotWall.on) return
         val h = Sabr.host ?: return
         warming = true
         warmScope.launch { try { if (delayMs > 0) kotlinx.coroutines.delay(delayMs); if (Sabr.available) { h.warm(); runCatching { Sabr.prepare(WARM_ID) } } } finally { warming = false } }
     }
 
-    /** From this device. Tries each player client until one gives playable URLs. */
+    /**
+     * From this device. Durante um bloqueio ([BotWall]) um vídeo recusado há pouco não é pedido de novo (com a conta
+     * ligada, sim: ela passa); um vídeo que toca sem a conta encerra a pausa.
+     */
     private suspend fun device(id: String): Stream {
+        if (!useAccount) BotWall.recent(id)?.let { throw it }
+        return clients(id).also { if (it.client != ACCOUNT) BotWall.ok(id) }
+    }
+
+    /** o nome que um vídeo pego pela conta leva (Stream.client) */
+    const val ACCOUNT = "TV_ACCOUNT"
+
+    /** Tries each player client until one gives playable URLs. */
+    private suspend fun clients(id: String): Stream {
         // the front door first: the web player's own way (SABR, a real browser's token) once its page is up; it
         // starts in the background after the first video, so that one never waits for it
         if (Sabr.first && Sabr.warm) {
@@ -109,8 +127,9 @@ object YouTube {
             catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; Sabr.cool() }
         } else prewarm()
         var first: YtError? = null
+        var walled = true
         for (attempt in 0..1) {
-            var walled = true
+            walled = true
             // Android VR's streams stop about a minute in: it waits until Kids, SABR and the TV client have had their turn
             val (cutShort, whole) = Clients.PLAYERS.partition { it.name == "ANDROID_VR" }
             for (c in whole) {
@@ -144,24 +163,36 @@ object YouTube {
                     if (e.kind != YtError.Kind.LOGIN) walled = false
                 }
             }
-            // every client asked to sign in: the wall is on this visitor identity, so try a new one
-            if (!walled || attempt == 1 || !InnerTube.reroll()) break
+            // every client asked to sign in: the wall is on this address, so once more on the other kind of address
+            // (IPv4/IPv6), else with a new visitor identity. Not while a wall is on: more requests keep it up
+            if (!walled || attempt == 1 || BotWall.on) break
+            if (!Net.flipFamily()) {
+                if (!InnerTube.reroll()) break
+                PlayerLog.note("nova identidade de visitante")
+            }
             first = null
         }
-        throw first ?: YtError("This video can't be played")
+        val e = first ?: YtError("This video can't be played")
+        if (walled && e.kind == YtError.Kind.LOGIN) {
+            BotWall.hit(id, e)
+            if (useAccount && Cipher.available && InnerTube.signer?.invoke(Clients.TV) != null) {
+                try { return tv(id, signed = true) } catch (x: YtError) { if (x.kind == YtError.Kind.NETWORK) throw x }
+            }
+        }
+        throw e
     }
 
-    /** the TV client's answer, its locked links opened by [Cipher] */
-    private suspend fun tv(id: String): Stream {
+    /** the TV client's answer, its locked links opened by [Cipher]; [signed]: pela conta Google (Perfect Tube, [useAccount]) */
+    private suspend fun tv(id: String, signed: Boolean = false): Stream = PlayerLog.track(id, if (signed) ACCOUNT else "TV") {
         val sts = Cipher.ready() ?: throw YtError("No player script", YtError.Kind.UNAVAILABLE)
         val ctx = kotlinx.serialization.json.buildJsonObject {
             put("contentPlaybackContext", kotlinx.serialization.json.buildJsonObject { put("signatureTimestamp", kotlinx.serialization.json.JsonPrimitive(sts)) })
         }
-        val d = InnerTube.call("player", mapOf("videoId" to id, "contentCheckOk" to true, "racyCheckOk" to true, "playbackContext" to ctx), Clients.TV)
+        val d = InnerTube.call("player", mapOf("videoId" to id, "contentCheckOk" to true, "racyCheckOk" to true, "playbackContext" to ctx), Clients.TV, signed)
         val answeredAt = Sys.nowMs()
         val raw = d.at("streamingData.adaptiveFormats").arr
         val urls = Cipher.urls(raw)
-        val s = parse(id, d, Clients.TV) { i -> urls[i] }
+        val s = parse(id, d, Clients.TV) { i -> urls[i] }.let { if (signed) it.copy(client = ACCOUNT) else it }
         if (s.video.isEmpty() || s.audio.isEmpty()) throw YtError("No playable streams", YtError.Kind.UNAVAILABLE)
         // YouTube holds the links back behind the start ad it placed (up to 0.8 of its skip offset), but they
         // often open sooner: ask for one byte every half second instead of waiting it all out
@@ -179,7 +210,7 @@ object YouTube {
             if (open) break
             kotlinx.coroutines.delay(500)
         }
-        return s
+        s
     }
 
     /** a live stream that came without a playlist: the web player's way, its own live playlist on this device */
@@ -191,20 +222,20 @@ object YouTube {
     }
 
     /** the web player's answer, its formats served by [Sabr] on this device (a live stream: as a live playlist) */
-    internal suspend fun sabr(id: String): Stream {
+    internal suspend fun sabr(id: String): Stream = PlayerLog.track(id, "SABR") {
         val d = Sabr.prepare(id) ?: throw YtError("No SABR", YtError.Kind.UNAVAILABLE)
         val s0 = parse(id, d, Clients.WEB_SABR) { i -> Sabr.url(id, i) }
         val s = if (!s0.live) s0 else s0.copy(hls = SabrLive.master(id) ?: throw YtError("No live SABR here", YtError.Kind.UNAVAILABLE))
         if (s.video.isEmpty() || s.audio.isEmpty()) throw YtError("No playable streams", YtError.Kind.UNAVAILABLE)
-        return s.copy(captions = s.captions.map { it.copy(url = Sabr.captionUrl(id, it.url)) })
+        s.copy(captions = s.captions.map { it.copy(url = Sabr.captionUrl(id, it.url)) })
     }
 
     /** one client's answer for a video, as it is: for the engine check and repair tools (the app goes through [stream]) */
     suspend fun playerWith(id: String, c: Client): Stream = player(id, c)
 
-    private suspend fun player(id: String, c: Client): Stream {
+    private suspend fun player(id: String, c: Client): Stream = PlayerLog.track(id, c.name) {
         val d = InnerTube.call("player", mapOf("videoId" to id, "contentCheckOk" to true, "racyCheckOk" to true), c)
-        return parse(id, d, c) { null }
+        parse(id, d, c) { null }
     }
 
     /** a player answer as a Stream; [unlocked] gives a format's URL by its index when it came locked */

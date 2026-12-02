@@ -1,6 +1,7 @@
 package app.tubehaus.ui
 
 import androidx.compose.material3.ModalBottomSheet
+import app.tubehaus.engine.BotWall
 import app.tubehaus.engine.Details
 import app.tubehaus.engine.Sys
 import androidx.compose.animation.AnimatedVisibility
@@ -131,6 +132,8 @@ fun ShortsScreen(app: AppState) {
     }
 
     fun ahead(page: Int) {
+        // Perfect Tube: nada à frente enquanto o YouTube pede login nesta rede (BotWall)
+        if (BotWall.on) return
         for (p in listOf(page + 1, page + 2, page - 1)) {
             val n = list.getOrNull(p) ?: continue
             if (n.id !in streams && n.id !in fetching) scope.launch { runCatching { streamOf(n.id) } }

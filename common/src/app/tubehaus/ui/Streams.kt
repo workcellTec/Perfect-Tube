@@ -1,5 +1,6 @@
 package app.tubehaus.ui
 
+import app.tubehaus.engine.BotWall
 import app.tubehaus.engine.Details
 import app.tubehaus.engine.Stream
 import app.tubehaus.engine.Sys
@@ -47,9 +48,12 @@ object Streams {
         return request(scope, id).await()
     }
 
-    /** asks for [id] now, for later; does nothing when it is kept or on its way already */
+    /**
+     * asks for [id] now, for later; does nothing when it is kept or on its way already, or while YouTube is asking
+     * this network to sign in (Perfect Tube, [BotWall]: more requests then keep the block up)
+     */
     fun prefetch(scope: CoroutineScope, id: String) {
-        if (cached(id) != null) return
+        if (cached(id) != null || BotWall.on) return
         val d = request(scope, id)
         d.invokeOnCompletion { }   // a failure here only means the real open asks again
     }
