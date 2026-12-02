@@ -1203,7 +1203,7 @@ internal fun BoxScope.SponsorPill(app: AppState, lifted: Boolean) {
             else -> tr("Skip {n}").replace("{n}", name)
         }
         Text(text, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        if (done != null) Text("   " + tr("Undo"), color = Color(0xFF3EA6FF), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        if (done != null) Text("   " + tr("Undo"), color = BrandRed, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         else Icon(Sym.SkipNext.fill, null, tint = Color.White, modifier = Modifier.padding(start = 4.dp).size(18.dp))
     }
 }

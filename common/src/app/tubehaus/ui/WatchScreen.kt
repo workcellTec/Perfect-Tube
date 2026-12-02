@@ -867,7 +867,7 @@ private fun CommentView(app: AppState, c: Comment, reply: Boolean = false) {
                     // plain text, not a TextButton: its minimum width would push the word off the comment's left edge
                     Text(
                         tr(when { busy -> "Translating…"; translated != null -> "Show original"; else -> "Translate" }),
-                        style = MaterialTheme.typography.labelLarge, color = Blue,
+                        style = MaterialTheme.typography.labelLarge, color = accent,
                         modifier = Modifier
                             .clickable(enabled = !busy) { scope.launch { app.translations.toggle(app.platform, c.id, c.text, lang, app::toast) } }
                             .padding(vertical = 4.dp),
@@ -886,8 +886,8 @@ private fun CommentView(app: AppState, c: Comment, reply: Boolean = false) {
                         .padding(start = 4.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Sym.ChevronRight.outline, null, Modifier.size(18.dp).graphicsLayer { rotationZ = turn }, tint = Blue)
-                    Text(tr("{n} replies").replace("{n}", "${c.replies}"), color = Blue, style = MaterialTheme.typography.labelLarge,
+                    Icon(Sym.ChevronRight.outline, null, Modifier.size(18.dp).graphicsLayer { rotationZ = turn }, tint = accent)
+                    Text(tr("{n} replies").replace("{n}", "${c.replies}"), color = accent, style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(start = 6.dp))
                 }
             }

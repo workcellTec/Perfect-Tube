@@ -169,7 +169,7 @@ fun SubsScreen(app: AppState) {
                                     Avatar(s.thumb, 56)
                                     if (cid in fresh) Box(Modifier.align(Alignment.BottomEnd).size(12.dp).clip(androidx.compose.foundation.shape.CircleShape)
                                         .background(MaterialTheme.colorScheme.surface).padding(2.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                                        .background(androidx.compose.ui.graphics.Color(0xFF3EA6FF)))
+                                        .background(accent))
                                 }
                                 Text(s.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     fontWeight = if (picked) androidx.compose.ui.text.font.FontWeight.Bold else null)
@@ -411,7 +411,7 @@ private fun YouPage(app: AppState, lib: app.tubehaus.data.Library, downloads: St
             Row(Modifier.fillMaxWidth().clickable { app.go(Screen.Learned) }.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Red, Teal))), contentAlignment = Alignment.Center) {
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(BrandRed, BrandRedDeep))), contentAlignment = Alignment.Center) {
                     Text((profile.ifEmpty { APP_NAME }).take(1).uppercase(), color = androidx.compose.ui.graphics.Color.White,
                         fontSize = 28.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 }

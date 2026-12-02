@@ -316,8 +316,8 @@ private fun CatCard(icon: Symbol, title: String, sub: String, onClick: () -> Uni
             .tvClickable(RoundedCornerShape(16.dp), onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Teal.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-            Icon(icon.outline, null, Modifier.size(24.dp), tint = if (c.background.luminance() < 0.5f) Teal else Color(0xFF0F766E))
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(accentSoft), contentAlignment = Alignment.Center) {
+            Icon(icon.outline, null, Modifier.size(24.dp), tint = accent)
         }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -1019,7 +1019,7 @@ private fun ServerDialog(app: AppState, close: () -> Unit) {
                 } else {
                     Text(tr("Sign in on the page that opened and press Allow. On a TV, open this on your phone:"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                     androidx.compose.foundation.text.selection.SelectionContainer {
-                        Text(b.first, style = MaterialTheme.typography.bodySmall, color = Blue, modifier = Modifier.padding(top = 4.dp))
+                        Text(b.first, style = MaterialTheme.typography.bodySmall, color = accent, modifier = Modifier.padding(top = 4.dp))
                     }
                     Text(tr("Code") + ": " + b.second, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
                 }
@@ -1060,7 +1060,7 @@ private fun PasswordField(app: AppState, value: String, onChange: (String) -> Un
 
 @Composable
 private fun Group(t: String) {
-    if (LocalPlatform.current.tv) Text(t, style = MaterialTheme.typography.titleSmall, color = Blue, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp))
+    if (LocalPlatform.current.tv) Text(t, style = MaterialTheme.typography.titleSmall, color = accent, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp))
     else SectionLabel(t)
 }
 
