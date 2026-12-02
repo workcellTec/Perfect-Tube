@@ -53,9 +53,51 @@ class TubeApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        keepCrashes()
         platform = AndroidPlatform(this)
     }
+
+    /** a crash's stack is written down before the app closes, and shown in the player's Diagnóstico on the next start */
+    private fun keepCrashes() {
+        val file = File(filesDir, CRASH_FILE)
+        runCatching { file.readText() }.getOrNull()?.let {
+            PlayerLog.note("o app fechou da última vez:\n$it")
+            file.delete()
+        }
+        // what the handler can't catch (a crash in native code, the app frozen): Android keeps the last few exits
+        if (Build.VERSION.SDK_INT >= 30) runCatching {
+            val seen = File(filesDir, EXIT_SEEN_FILE)
+            val after = runCatching { seen.readText().toLong() }.getOrDefault(0L)
+            val exits = (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getHistoricalProcessExitReasons(packageName, 0, EXITS)
+            exits.filter { it.timestamp > after }.sortedBy { it.timestamp }.forEach { exit ->
+                val kind = when (exit.reason) {
+                    android.app.ApplicationExitInfo.REASON_CRASH -> "erro"
+                    android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "erro nativo"
+                    android.app.ApplicationExitInfo.REASON_ANR -> "travou (sem resposta)"
+                    android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "sem memória"
+                    else -> return@forEach
+                }
+                val at = java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date(exit.timestamp))
+                PlayerLog.note("o app fechou em $at: $kind · ${exit.description.orEmpty()}")
+            }
+            exits.maxOfOrNull { it.timestamp }?.let { seen.writeText(it.toString()) }
+        }
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            runCatching {
+                val stack = e.stackTraceToString().lineSequence().take(CRASH_LINES).joinToString("\n")
+                file.writeText("$version · ${thread.name}\n$stack")
+            }
+            previous?.uncaughtException(thread, e)
+        }
+    }
 }
+
+private const val CRASH_FILE = "last_crash.txt"
+private const val CRASH_LINES = 40
+private const val EXIT_SEEN_FILE = "last_exit_seen.txt"
+private const val EXITS = 5
 
 val Context.tube: TubeApp get() = applicationContext as TubeApp
 

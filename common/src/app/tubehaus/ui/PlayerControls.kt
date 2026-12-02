@@ -675,7 +675,10 @@ private fun TouchOverlay(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = { app.back(hooks = false) }) { Icon(Sym.KeyboardArrowDown.fill, tr(if (fullscreen) "Exit full screen" else "Minimize"), tint = Color.White, modifier = Modifier.size(28.dp)) }
-            Spacer(Modifier.weight(1f))
+            // full screen: the title, small, on one line
+            Box(Modifier.weight(1f)) {
+                if (fullscreen) Text(app.playback.video?.title ?: "", color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             if (app.platform.canPip && app.casting.link == null)
                 IconButton(onClick = { app.platform.startPip() }) { Icon(Sym.Pip.outline, tr("Picture in picture"), tint = Color.White) }
             CastButton(app) { poke() }
@@ -695,22 +698,37 @@ private fun TouchOverlay(
             }
             SkipButton(Sym.SkipNext.fill, tr("Next"), enabled = app.playback.next != null) { app.playback.skipNext() }
         }
-        // bottom: time, full screen, seek bar. Perfect Tube: in full screen with the title and channel, all in one
-        // panel of glass floating over the picture
-        val panel = rememberPictureGlass(app, app.playback.video)
-        val panelShape = RoundedCornerShape(24.dp)
-        Column(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                .let { if (fullscreen) it.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).clip(panelShape).background(panel)
-                    .border(1.dp, pictureRim, panelShape).padding(horizontal = 10.dp, vertical = 10.dp) else it },
-        ) {
-            if (fullscreen) {
-                val v = app.playback.video
-                Text(v?.title ?: "", color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 12.dp))
-                if (!v?.author.isNullOrEmpty()) Text(v!!.author, color = Color(0xCCFFFFFF), style = MaterialTheme.typography.bodySmall, maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp))
+        // bottom: time, full screen, seek bar. Perfect Tube: in full screen all of it on one thin strip of glass
+        // along the bottom (time, the bar, the buttons), so the picture stays clear. Not clipped: the bar's preview
+        // shows above it
+        if (fullscreen) {
+            val strip = RoundedCornerShape(STRIP_R)
+            BoxWithConstraints(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)
+                    .background(rememberPictureGlass(app, app.playback.video), strip).border(1.dp, pictureRim, strip).padding(start = 8.dp, end = 2.dp),
+            ) {
+                val seek = @Composable { m: Modifier -> Box(m) { SeekBar(app, st, dragging, onDrag) { f -> player.seekTo((f * st.durationMs).toLong()); onDragEnd() } } }
+                val rest = @Composable {
+                    if (st.speed != 1f) Text("${st.speed}x", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(end = 2.dp).height(28.dp).clip(CircleShape).background(PILL).clickable(onClick = openSettings).wrapContentHeight().padding(horizontal = 12.dp))
+                    FullscreenActions(app) { poke() }
+                    FullscreenButton(app, fullscreen)
+                }
+                // wide (a phone on its side): one line; narrow (a standing video): the bar over one line of the rest
+                if (maxWidth >= STRIP_ONE_LINE) Row(verticalAlignment = Alignment.CenterVertically) {
+                    TimePills(app, st, dragging, remaining) { remaining = !remaining; poke() }
+                    seek(Modifier.weight(1f).padding(horizontal = 8.dp))
+                    rest()
+                } else Column {
+                    seek(Modifier.padding(top = 8.dp, end = 6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TimePills(app, st, dragging, remaining) { remaining = !remaining; poke() }
+                        Spacer(Modifier.weight(1f))
+                        rest()
+                    }
+                }
             }
+        } else Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TimePills(app, st, dragging, remaining) { remaining = !remaining; poke() }
                 Spacer(Modifier.weight(1f))
@@ -719,13 +737,17 @@ private fun TouchOverlay(
                 FullscreenButton(app, fullscreen)
             }
             // outside full screen the bar ran to the video's edges and the handle stuck out past them (#56)
-            Box(Modifier.padding(horizontal = if (fullscreen) 0.dp else 12.dp)) {
+            Box(Modifier.padding(horizontal = 12.dp)) {
                 SeekBar(app, st, dragging, onDrag) { f -> player.seekTo((f * st.durationMs).toLong()); onDragEnd() }
             }
-            if (fullscreen) FullscreenActions(app) { poke() }
         }
     }
 }
+
+/** Perfect Tube: full screen's strip of glass along the bottom: its corners */
+private val STRIP_R = 22.dp
+/** narrower than this, the strip's bar goes over the rest instead of between */
+private val STRIP_ONE_LINE = 640.dp
 
 /** Full screen on a phone: like, dislike, watch later and share under the seek bar, without leaving the video */
 @Composable

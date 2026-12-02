@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.delay
 import androidx.compose.ui.focus.FocusRequester
@@ -387,7 +388,8 @@ private fun Shell(app: AppState, safeTop: Modifier = Modifier) {
     val pinned by remember(pin, statusPx) { androidx.compose.runtime.derivedStateOf { pin != null && pin.y < topPx - hide * (topPx - statusPx).coerceAtLeast(0) } }
     var pinPx by remember { mutableIntStateOf(0) }
     val rowPx = if (pinned) pinPx else 0
-    fun topMove(): Int = if (showTop) (topPx + rowPx - statusPx).coerceAtLeast(0) else 0
+    // how far the bar slides up when hidden: the pinned row stays, right under the status bar's strip
+    fun topMove(): Int = if (showTop) (topPx - statusPx).coerceAtLeast(0) else 0
     val inset = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(LocalDensity.current)
     // the side menu folded away: a small menu button brings it back (in the top bar, or above the video)
     val railCollapsed = !compact && app.store.settings.state.collectAsState().value.railCollapsed
@@ -966,6 +968,11 @@ private class MarkTones(accent: Color) {
 /** shown once per start of the app (not again when the language or the TV look rebuilds the page) */
 private var introDone = false
 
+/** the opening waits for this many frames in a row on time (each sooner than [FRAME_LATE_NS] after the last), at most [SETTLE_MAX_NS] */
+private const val SETTLE_FRAMES = 4
+private const val FRAME_LATE_NS = 40_000_000L
+private const val SETTLE_MAX_NS = 1_500_000_000L
+
 /**
  * The opening: the mark builds itself in the middle (its three plates fall one onto another, the play
  * button pops and the bar under it fills as the app loads), with a glow swelling behind it; the name rises
@@ -985,6 +992,17 @@ private fun OpeningIntro(app: AppState) {
             build.snapTo(1f); word.snapTo(1f)
             delay(400); leave.animateTo(1f, tween(250))
         } else {
+            // Perfect Tube: a cold start's first frames come late (the page under it composing, the stores loading),
+            // and an animation started then jumps to its end: only the finished mark was seen. So it starts once
+            // the frames come on time (a few in a row), the screen plain until then; at most [SETTLE_MAX_NS]
+            var last = withFrameNanos { it }
+            val first = last
+            var onTime = 0
+            while (onTime < SETTLE_FRAMES && last - first < SETTLE_MAX_NS) {
+                val now = withFrameNanos { it }
+                onTime = if (now - last < FRAME_LATE_NS) onTime + 1 else 0
+                last = now
+            }
             launch { glow.animateTo(1f, tween(900, easing = Motion.out)) }
             launch { delay(700); word.animateTo(1f, tween(380, easing = Motion.out)) }
             build.animateTo(1f, tween(1100, easing = androidx.compose.animation.core.LinearEasing))
