@@ -91,7 +91,7 @@ class AndroidPlatform(private val app: Application) : Platform {
 
     /**
      * Perfect Tube: o diagnóstico do player diz em que rede cada tentativa foi. E trocar de rede (Wi-Fi ↔ dados) é
-     * outro endereço para o YouTube: a pausa anti-bloqueio e a escolha IPv4/IPv6 da rede anterior deixam de valer.
+     * outro endereço para o YouTube: a pausa anti-bloqueio da rede anterior deixa de valer.
      */
     private fun watchNetwork() {
         val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

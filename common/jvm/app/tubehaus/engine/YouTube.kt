@@ -127,11 +127,12 @@ object YouTube {
         if (useAccount && BotWall.on) {
             try { account(id)?.let { return it } } catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e }
         }
-        return clients(id).also { if (it.client != ACCOUNT) BotWall.ok(id) }
+        return clients(id).also { if (it.client != ACCOUNT && it.client != ACCOUNT_WEB) BotWall.ok(id) }
     }
 
     /** o nome que um vídeo pego pela conta leva (Stream.client) */
     const val ACCOUNT = "TV_ACCOUNT"
+    const val ACCOUNT_WEB = "WEB_SAFARI_ACCOUNT"
 
     /** Tries each player client until one gives playable URLs. */
     private suspend fun clients(id: String): Stream {
@@ -179,13 +180,10 @@ object YouTube {
                     if (e.kind != YtError.Kind.LOGIN) walled = false
                 }
             }
-            // every client asked to sign in: the wall is on this address, so once more on the other kind of address
-            // (IPv4/IPv6), else with a new visitor identity. Not while a wall is on: more requests keep it up
-            if (!walled || attempt == 1 || BotWall.on) break
-            if (!Net.flipFamily()) {
-                if (!InnerTube.reroll()) break
-                PlayerLog.note("nova identidade de visitante")
-            }
+            // every client asked to sign in: once more with a new visitor identity. Not while a wall is on: more
+            // requests keep it up
+            if (!walled || attempt == 1 || BotWall.on || !InnerTube.reroll()) break
+            PlayerLog.note("nova identidade de visitante")
             first = null
         }
         val e = first ?: YtError("This video can't be played")
@@ -227,7 +225,7 @@ object YouTube {
         val d = InnerTube.call("player", mapOf("videoId" to id, "contentCheckOk" to true, "racyCheckOk" to true), Clients.WEB_SAFARI, signed = true)
         val s = parse(id, d, Clients.WEB_SAFARI) { null }
         if (s.hls == null) throw YtError("No HLS playlist", YtError.Kind.UNAVAILABLE)
-        s.copy(video = emptyList(), audio = emptyList(), client = ACCOUNT)
+        s.copy(video = emptyList(), audio = emptyList(), client = ACCOUNT_WEB)
     }
 
     /** the TV client's answer, its locked links opened by [Cipher]; [signed]: pela conta Google (Perfect Tube, [useAccount]) */

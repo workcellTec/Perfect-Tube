@@ -1583,5 +1583,6 @@ internal fun methodName(m: String): String = when (m) {
     "SABR", "WEB_SABR" -> "SABR (web)"
     "TV", "TVHTML5" -> "TV"
     YouTube.ACCOUNT -> "TV (conta Google)"
+    YouTube.ACCOUNT_WEB -> "Safari (conta Google)"
     else -> m
 }
