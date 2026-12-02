@@ -388,7 +388,8 @@ private fun Shell(app: AppState, safeTop: Modifier = Modifier) {
     val pinned by remember(pin, statusPx) { androidx.compose.runtime.derivedStateOf { pin != null && pin.y < topPx - hide * (topPx - statusPx).coerceAtLeast(0) } }
     var pinPx by remember { mutableIntStateOf(0) }
     val rowPx = if (pinned) pinPx else 0
-    fun topMove(): Int = if (showTop) (topPx + rowPx - statusPx).coerceAtLeast(0) else 0
+    // how far the bar slides up when hidden: the pinned row stays, right under the status bar's strip
+    fun topMove(): Int = if (showTop) (topPx - statusPx).coerceAtLeast(0) else 0
     val inset = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(LocalDensity.current)
     // the side menu folded away: a small menu button brings it back (in the top bar, or above the video)
     val railCollapsed = !compact && app.store.settings.state.collectAsState().value.railCollapsed

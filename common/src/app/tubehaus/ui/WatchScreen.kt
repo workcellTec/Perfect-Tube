@@ -961,6 +961,12 @@ private val PILL_IN = 6.dp
 private const val GROW_MS = 380
 private const val OPEN_FROM_MS = 1500L
 private val GROW_R = 12.dp
+
+/** the place [r] on a layer, its corners [radius] round: the page while it grows out of a picture */
+private class GrowingShape(private val r: Rect, private val radius: Float) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
+        androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(r, androidx.compose.ui.geometry.CornerRadius(radius)))
+}
 internal val PILL_MINI = MINI_H + PILL_IN * 2
 
 /**
@@ -982,8 +988,8 @@ fun WatchSheet(app: AppState, expanded: Boolean, under: Boolean, pill: Boolean, 
     var held by remember { mutableStateOf(false) }
     val settle = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.9f, stiffness = 420f)
     LaunchedEffect(expanded) { if (!held) f.animateTo(if (expanded) 0f else 1f, settle) }
-    // Perfect Tube: opened from a video's picture just tapped, the video grows out of it into place (the page
-    // fading in around it); [from] is that picture's place on this sheet while it grows
+    // Perfect Tube: opened from a video's picture just tapped, the whole page grows out of it, the video moving
+    // into place inside it; [from] is that picture's place on this sheet while it grows
     val grow = remember { Animatable(1f) }
     var from by remember { mutableStateOf<Rect?>(null) }
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -996,7 +1002,6 @@ fun WatchSheet(app: AppState, expanded: Boolean, under: Boolean, pill: Boolean, 
             try { grow.animateTo(1f, tween(GROW_MS, easing = Motion.emphasizedIn)) } finally { from = null }
         }
     }
-    val growing = { if (from != null) grow.value else 1f }
     // the mini player swiped sideways
     val swipe = remember(v.id) { Animatable(0f) }
     val list = remember(v.id) { androidx.compose.foundation.lazy.LazyListState() }
@@ -1010,7 +1015,15 @@ fun WatchSheet(app: AppState, expanded: Boolean, under: Boolean, pill: Boolean, 
     val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(d)
     val full by remember { androidx.compose.runtime.derivedStateOf { f.value < 0.02f } }
     val mini by remember { androidx.compose.runtime.derivedStateOf { f.value > 0.98f } }
-    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }.graphicsLayer {
+        // growing: the page shows only inside the picture's place widening out to the whole sheet (the video's own
+        // surface, a native view, isn't cut by this: its box below moves inside it instead)
+        val r = from ?: return@graphicsLayer
+        val g = grow.value
+        shape = GrowingShape(Rect(r.left * (1f - g), r.top * (1f - g), r.right + (size.width - r.right) * g, r.bottom + (size.height - r.bottom) * g),
+            GROW_R.toPx() * (1f - g))
+        clip = true
+    }) {
         val w = constraints.maxWidth.toFloat()
         val miniH = with(d) { MINI_H.toPx() }
         val miniW = miniH * 16f / 9f
@@ -1088,7 +1101,7 @@ fun WatchSheet(app: AppState, expanded: Boolean, under: Boolean, pill: Boolean, 
         DisposableEffect(playerHaze) { app.playerHaze = playerHaze; onDispose { if (app.playerHaze === playerHaze) app.playerHaze = null } }
         // the page behind the video: fades as the sheet folds away, and holds the touches while open
         if (!mini) Box(
-            Modifier.fillMaxSize().graphicsLayer { alpha = (1f - f.value * 1.15f).coerceIn(0f, 1f) * growing() }.background(c.background)
+            Modifier.fillMaxSize().graphicsLayer { alpha = (1f - f.value * 1.15f).coerceIn(0f, 1f) }.background(c.background)
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
             if (LocalLook.current == 3) Backdrop(v.thumb, Modifier.fillMaxWidth().height(560.dp))
@@ -1096,7 +1109,7 @@ fun WatchSheet(app: AppState, expanded: Boolean, under: Boolean, pill: Boolean, 
         // what is under the video: comes along down and fades out early
         if (!mini) Box(
             Modifier.fillMaxSize().padding(top = with(d) { (top + videoH).toDp() })
-                .graphicsLayer { translationY = f.value * range + (1f - growing()) * 64.dp.toPx(); alpha = (1f - f.value * 2.5f).coerceIn(0f, 1f) * growing() },
+                .graphicsLayer { translationY = f.value * range; alpha = (1f - f.value * 2.5f).coerceIn(0f, 1f) },
         ) {
             // the open video page covers the page the glass blurs: its menus, panels and messages blur this one
             // instead (its list is the source, PhoneBody)
