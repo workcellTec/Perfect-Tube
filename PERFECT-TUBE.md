@@ -22,11 +22,25 @@ Cada item diz onde está a mudança, para conferir depois de cada atualização.
 | Atualizações pelas releases do fork (`FORK_URL`, tags `perfect-v`, versão com 4 partes, notas "Novidades") | `engine/Remote.kt`, `ui/AppState.kt`, `ui/WhatsNew.kt` |
 | Lista de clientes do YouTube (`clients.json`) continua vindo do TubeHaus | `engine/Remote.kt` (`CLIENTS_URL`, não mudar) |
 | Sem convite do Discord e sem aviso de estrela no GitHub | `ui/App.kt`, `ui/AppState.kt`, `ui/Playback.kt`, `ui/Cast.kt` |
+| Tradução PT-BR completa: mapa `PT_BR`, consultado pelo `tr()` antes do `PT` do TubeHaus | `ui/PtBr.kt`, linha `"pt" ->` de `tr()` em `ui/Strings.kt` |
+| Textos que estavam fora do `tr()`: nome "Phone" dos Dispositivos próximos e erros de reprodução | `ui/Nearby.kt` (`myName`), `ui/Playback.kt` (`else -> e.message?.let { tr(it) }`) |
+| Verificador de textos sem tradução (roda no CI e aparece no resumo da build, sem travar) | `tools/pt-br-faltando.py` |
 | Build e publicação do APK | `.github/workflows/perfect-tube.yml` |
 | Aviso semanal de versão nova do TubeHaus | `.github/workflows/perfect-tube-upstream.yml` |
 
 Os nomes internos do código (`app.tubehaus.*`) e os workflows do TubeHaus ficam como estão, para o merge ser simples.
 Os workflows do TubeHaus não rodam aqui: só disparam nas branches dele e em tags `app-v*`.
+
+## Tradução PT-BR
+
+O texto em inglês é a chave da tradução: `tr("Fade watched videos")`. No português, o `tr()` procura primeiro no
+`PT_BR` (`ui/PtBr.kt`, só do Perfect Tube), depois no `PT` do TubeHaus (`ui/Strings.kt`), e por último mostra o inglês.
+
+- **Texto novo na interface:** sempre `tr("texto em inglês")`, e a tradução vai no `PtBr.kt`.
+- **Tradução do TubeHaus de que não gostou:** repita a mesma chave no `PtBr.kt` com o texto novo; ela vale no lugar da dele.
+- **Ver o que falta:** `python3 tools/pt-br-faltando.py`. O CI roda o mesmo script e lista o resultado no resumo da build.
+  Ele também avisa quando uma entrada do `PtBr.kt` não é mais usada (o TubeHaus mudou o texto em inglês): aí é só trocar a chave.
+- O nome TubeHaus dentro das traduções vira Perfect Tube sozinho (função `tr`), menos nos textos sobre o servidor.
 
 ## Build e assinatura
 
@@ -52,7 +66,7 @@ Quando o workflow semanal avisar (issue "TubeHaus X disponível") ou quando quis
    git merge upstream/android-app
    ```
 2. Resolver conflitos mantendo o lado do TubeHaus e reaplicando só a customização da tabela acima.
-   Os pontos que mais conflitam: `Strings.kt` (função `tr`), `App.kt` (logo e abertura), `SettingsScreen.kt` (Sobre)
+   Os pontos que mais conflitam: `Strings.kt` (função `tr`, inclusive a linha `"pt" -> PT_BR[s] ?: PT[s] ?: s`), `App.kt` (logo e abertura), `SettingsScreen.kt` (Sobre)
    e `Remote.kt` (URLs, tag e `version()`).
 3. Conferir que nada voltou:
    ```sh
@@ -61,6 +75,7 @@ Quando o workflow semanal avisar (issue "TubeHaus X disponível") ou quando quis
    grep -n "applicationId" android/build.gradle.kts            # io.github.workcelltec.perfecttube
    ```
    Textos novos do TubeHaus com o nome dentro de `tr()` já saem como Perfect Tube; nomes fora do `tr()` precisam de `APP_NAME`.
+   Rodar `python3 tools/pt-br-faltando.py` e traduzir no `PtBr.kt` o que ele listar.
 4. Fazer o push da `perfect-tube` (commit em português). O CI compila; ele é a verificação da build.
 
 Não faça push na branch `android-app` deste fork: ela dispara o `build.yml` do TubeHaus (Windows, Mac e Linux).

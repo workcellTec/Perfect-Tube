@@ -34,6 +34,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Textos sem tradução PT-BR (só aviso)
+        run: python3 tools/pt-br-faltando.py --resumo "$GITHUB_STEP_SUMMARY" || true
+
       - name: Chave de debug (reserva)
         uses: actions/cache@v4
         with:
