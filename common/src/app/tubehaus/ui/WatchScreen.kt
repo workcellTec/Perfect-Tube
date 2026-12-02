@@ -1056,18 +1056,25 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: Int) {
         if (!mini) Box(
             Modifier.fillMaxSize().padding(top = with(d) { (top + videoH).toDp() })
                 .graphicsLayer { translationY = f.value * range; alpha = (1f - f.value * 2.5f).coerceIn(0f, 1f) },
-        ) { PhoneBody(app, v, list) }
-        // the mini player's bar; the video sits on its left end
+        ) {
+            // the open video page covers the page the glass blurs: its menus stay solid
+            androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides null) { PhoneBody(app, v, list) }
+        }
+        // the mini player's bar; the video sits on its left end. Frosted glass: the page shows blurred through
+        // it, with a thin light rim and no shadow (a shadow would show through as a dark smudge)
+        val glassy = LocalHaze.current != null
+        val rim = if (c.background.luminance() < 0.5f) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
         if (!full) Column(
             Modifier.fillMaxWidth().padding(horizontal = MINI_SIDE).height(MINI_H)
                 .graphicsLayer {
                     translationY = miniTop
                     translationX = swipe.value
                     alpha = ((f.value - 0.6f) / 0.4f).coerceIn(0f, 1f) * fade()
-                    shadowElevation = 6.dp.toPx() * alpha
+                    shadowElevation = if (glassy) 0f else 6.dp.toPx() * alpha
                     shape = RoundedCornerShape(MINI_R); clip = true
                 }
-                .background(c.surfaceContainerHigh)
+                .glass(c.surfaceContainerHigh, alpha = 0.6f)
+                .then(if (glassy) Modifier.border(1.dp, rim, RoundedCornerShape(MINI_R)) else Modifier)
                 .drag().clickable(enabled = mini) { app.go(Screen.Watch(v.id)) },
         ) {
             val st by app.player.state.collectAsState()

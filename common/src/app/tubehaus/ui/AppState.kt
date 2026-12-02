@@ -309,6 +309,8 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
 
     /** Perfect Tube: the open channel's banner colour, which the whole app takes while it shows (ChannelTheme.kt) */
     var pageAccent by mutableStateOf<androidx.compose.ui.graphics.Color?>(null)
+    /** Perfect Tube: the background of a page in a channel's shades, for the strip under Android's status bar (null: the app's own) */
+    var pageBg by mutableStateOf<androidx.compose.ui.graphics.Color?>(null)
 
     fun watch(v: Video, queue: List<Video> = emptyList()) {
         // a middle click: in a window of its own

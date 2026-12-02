@@ -147,17 +147,18 @@ fun SubsScreen(app: AppState) {
         header = {
             Column {
                 if (lib.groups.isNotEmpty()) tabs()
-                // above the search, where they're seen at once
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (group != null) Text(
-                        tr(if (app.store.settings.value.groupDays >= 30) "Each channel's newest video from the last 30 days, if you haven't watched it" else "Each channel's newest video from the last 7 days, if you haven't watched it"),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp),
-                    ) else Spacer(Modifier.weight(1f))
-                    PillButton(tr("Manage"), Sym.Settings.outline, height = 36.dp) { app.go(Screen.ManageSubs) }
-                    PillButton(tr("Refresh"), Sym.Replay.outline, height = 36.dp, modifier = Modifier.padding(start = 8.dp)) { scope.launch { load(true) } }
+                if (group != null) Text(
+                    tr(if (app.store.settings.value.groupDays >= 30) "Each channel's newest video from the last 30 days, if you haven't watched it" else "Each channel's newest video from the last 7 days, if you haven't watched it"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                // Perfect Tube: Manage and Refresh as two round buttons beside the search, on its line (they sat on a
+                // line of their own pushed to the right, with an empty gap on the left)
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SearchField(query, { query = it }, tr("Search this feed"), Modifier.weight(1f))
+                    RoundIcon(Sym.Settings.outline, tr("Manage subscriptions"), size = 52.dp, modifier = Modifier.padding(start = 6.dp)) { app.go(Screen.ManageSubs) }
+                    RoundIcon(Sym.Replay.outline, tr("Refresh"), size = 52.dp, modifier = Modifier.padding(start = 4.dp)) { scope.launch { load(true) } }
                 }
-                SearchField(query, { query = it }, tr("Search this feed"), Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     LazyRow(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(strip, key = { it.key }) { (cid, s) ->
