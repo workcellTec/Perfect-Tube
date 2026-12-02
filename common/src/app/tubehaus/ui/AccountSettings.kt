@@ -120,6 +120,11 @@ internal fun GoogleAccountItems(app: AppState) {
             Toggle(t("Likes and Watch later"), t("They become lists in the Library"), v.prefs.lists) { b -> acc.updatePrefs { it.copy(lists = b) } }
             Toggle(t("Playlists"), t("Yours and the ones you saved"), v.prefs.playlists) { b -> acc.updatePrefs { it.copy(playlists = b) } }
             Toggle(t("Keep YouTube Music apart"), t("Music playlists stay out, and songs leave Liked videos and History"), v.prefs.music) { b -> acc.setMusicApart(b) }
+            // o que a última sincronização separou: mostra se a separação rodou e o que o YouTube Music respondeu
+            if (v.prefs.music && v.prefs.musicReport.isNotEmpty()) androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(t("Last separation:") + "\n" + v.prefs.musicReport, fontSize = 12.sp, lineHeight = 17.sp, color = c.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp))
+            }
             if (v.prefs.music && v.prefs.musicLists.isNotEmpty()) TextButton(onClick = { musicOut = true }, modifier = Modifier.padding(start = 8.dp)) {
                 Text(t("{n} music playlists left out").replace("{n}", "${v.prefs.musicLists.size}"), fontWeight = FontWeight.SemiBold)
             }

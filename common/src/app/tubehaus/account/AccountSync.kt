@@ -91,9 +91,12 @@ internal object AccountSync {
     private suspend fun musicTypes(browseId: String, pages: Int): Map<String, String>? {
         val out = LinkedHashMap<String, String>()
         suspend fun page(body: Map<String, Any?>): JsonElement? = try {
-            InnerTube.call("browse", body, Clients.MUSIC, signed = true).takeIf { !loggedOut(it) }
+            val d = InnerTube.call("browse", body, Clients.MUSIC, signed = true)
+            if (loggedOut(d)) { musicError = "YouTube Music respondeu sem a conta"; null } else d
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
+            // só a mensagem do erro (nada da sessão), para o relatório da separação
+            musicError = e.message?.take(120) ?: e::class.simpleName ?: "erro"
             null
         }
         var d = page(mapOf("browseId" to browseId)) ?: return null
@@ -101,7 +104,8 @@ internal object AccountSync {
         while (true) {
             for (r in d.findAll("musicResponsiveListItemRenderer")) {
                 val id = r.at("playlistItemData.videoId").str ?: r.findFirst("watchEndpoint").at("videoId").str ?: continue
-                if (id !in out) out[id] = r.findFirst("musicVideoType").str ?: ""
+                // o tipo vem no botão de tocar da capa ("overlay"), que a busca normal pula como ruído
+                if (id !in out) out[id] = r.findFirst("musicVideoType", emptySet()).str ?: ""
             }
             if (++n >= pages) break
             val token = continuationOf(d) ?: d.findFirst("nextContinuationData").at("continuation").str ?: break
@@ -111,7 +115,20 @@ internal object AccountSync {
         return out
     }
 
-    /** um vídeo que é faixa de música: ATV no YouTube Music, ou de um canal "Artista - Topic" (feito pelo YouTube) */
+    /** o último erro do YouTube Music nesta sincronização ("" sem erro); uma sincronização por vez (syncLock) */
+    @Volatile private var musicError = ""
+
+    /** o que o YouTube Music diz que é música (faixas e clipes oficiais) numa lista dele, ou vazio sem resposta */
+    private fun musicIds(types: Map<String, String>?): Set<String> = types?.filterValues { it in MUSIC_TYPES }?.keys.orEmpty()
+
+    /** "N itens (A faixas, B clipes, C vídeos)" de uma lista do YouTube Music, para o relatório */
+    private fun count(types: Map<String, String>?): String {
+        if (types == null) return "sem resposta" + if (musicError.isNotEmpty()) " ($musicError)" else ""
+        val v = types.values
+        return "${v.size} itens: ${v.count { it == ATV }} faixas, ${v.count { it != ATV && it in MUSIC_TYPES }} clipes, ${v.count { it !in MUSIC_TYPES }} outros"
+    }
+
+    /** um vídeo que é música: está numa lista do YouTube Music como faixa ou clipe, ou é de um canal "Artista - Topic" */
     private fun song(id: String, author: String, songs: Set<String>) = id in songs || TOPIC.containsMatchIn(author)
 
     /** a playlist é de música: a maior parte são faixas e clipes oficiais */
@@ -155,6 +172,9 @@ internal object AccountSync {
         val historyOff = store.settings.value.historyOff
         val learn = !store.settings.value.learnOff && !historyOff
         val failed = ArrayList<String>()
+        // o relatório da separação do YouTube Music (Conta Google): o que veio, o que saiu, os erros
+        val report = ArrayList<String>()
+        musicError = ""
         fun same() { if (store.people.value.current != person) throw PersonChanged() }
         suspend fun part(name: String, on: Boolean, block: suspend () -> Unit) {
             if (!on) return
@@ -184,7 +204,10 @@ internal object AccountSync {
                 val likes = videos("VLLL", MAX_LIST_PAGES)
                 val wl = videos("VLWL", MAX_LIST_PAGES)
                 // as músicas curtidas no YouTube Music: a conta as põe nos vídeos curtidos, aqui vão para a aba Música
-                val songs = if (prefs.music) musicTypes("VLLM", MAX_LIST_PAGES)?.filterValues { it == ATV }?.keys.orEmpty() else emptySet()
+                // (a lista "Músicas curtidas" do YouTube Music: faixas e clipes; um vídeo comum curtido não entra nela)
+                val lm = if (prefs.music) musicTypes("VLLM", MAX_LIST_PAGES) else null
+                // tudo dessa lista é música, menos o que ela mesma diz que é vídeo comum ou podcast
+                val songs = lm?.filterValues { it != UGC && !it.contains("PODCAST") }?.keys.orEmpty()
                 same()
                 val oldLikes = known.likes.toSet()
                 val oldWl = known.wl.toSet()
@@ -211,6 +234,8 @@ internal object AccountSync {
                     val add = newSongs.filter { it.id !in have }.distinctBy { it.id }
                     if (add.isEmpty()) m else m.copy(liked = (add + m.liked).take(LIST_CAP))
                 }
+                if (prefs.music) report += "Curtidas: Músicas curtidas do YouTube Music com ${count(lm)}; " +
+                    "${newSongs.size} músicas saíram de Vídeos marcados com gostei (${moved.size} já estavam lá) e ${newVideos.size} vídeos novos entraram"
                 if (learn) for (v in newVideos.take(LEARN_CAP)) if (v.channelId.startsWith("UC")) Learn.nudgeChannel(store, v.channelId, v.author, 1.0)
                 known = known.copy(likes = likes.map { it.id }.take(LIST_CAP), wl = wl.map { it.id }.take(LIST_CAP))
             }
@@ -230,9 +255,14 @@ internal object AccountSync {
                         in decided.musicLists -> false
                         else -> {
                             // sem resposta do YouTube Music: fica no app e tenta de novo na próxima
-                            val types = musicTypes("VL" + p.id, 1) ?: return@filter true
-                            if (musicList(types.values)) { music[p.id] = p.title.ifEmpty { "YouTube Music" }.take(150); false }
-                            else {
+                            val types = musicTypes("VL" + p.id, 1)
+                            if (types == null) { report += "Playlist \"${p.title}\": ${count(null)}, fica no app"; return@filter true }
+                            if (musicList(types.values)) {
+                                report += "Playlist \"${p.title}\": ${count(types)}, de música, saiu do app"
+                                music[p.id] = p.title.ifEmpty { "YouTube Music" }.take(150)
+                                false
+                            } else {
+                                report += "Playlist \"${p.title}\": ${count(types)}, de vídeo, fica"
                                 // poucas faixas ainda não dizem muito: decide de vez só com uma lista de verdade
                                 if (types.size >= MIN_DECIDE) video += p.id
                                 true
@@ -283,24 +313,34 @@ internal object AccountSync {
                     !first && page.isNotEmpty() && page.count { it.id in old } * 2 >= page.size
                 }
                 // o que se ouviu no YouTube Music também vai para o histórico da conta: as faixas ficam de fora
-                val songs = if (prefs.music) musicTypes("FEmusic_history", if (first) FIRST_HIST_PAGES else HIST_PAGES)?.filterValues { it == ATV }?.keys.orEmpty() else emptySet()
+                val heard = if (prefs.music) musicTypes("FEmusic_history", if (first) FIRST_HIST_PAGES else HIST_PAGES) else null
+                val songs = musicIds(heard)
                 same()
                 val fresh = hist.filter { it.id !in old && !it.short && !(prefs.music && song(it.id, it.author, songs)) }
                 val t = Sys.nowMs() / 1000
                 var added = emptyList<Video>()
+                var removed = 0
                 store.lib.update { l ->
                     // as faixas que vieram da conta antes desta separação também saem (só as que vieram da conta)
                     val kept = if (prefs.music) l.hist.filter { !(it.id in old && song(it.id, it.author, songs)) } else l.hist
+                    removed = l.hist.size - kept.size
                     val have = kept.map { it.id }.toSet()
                     added = fresh.filter { it.id !in have }
                     if (added.isEmpty()) { if (kept.size == l.hist.size) l else l.copy(hist = kept) }
                     // a ordem da conta (mais recente primeiro), logo abaixo de agora
                     else l.copy(hist = (added.mapIndexed { i, v -> v.meta(t - i) } + kept).sortedByDescending { it.at }.take(HIST_CAP))
                 }
+                if (prefs.music) report += "Histórico: histórico do YouTube Music com ${count(heard)}; " +
+                    "${hist.count { it.id !in old && !it.short } - fresh.size} músicas novas ficaram de fora, ${removed} que já estavam saíram"
                 if (learn) for (v in added.take(LEARN_CAP)) Learn.learn(store, v, emptyList(), watched = 0.7 * LEN, length = LEN)
                 known = known.copy(hist = (hist.map { it.id } + known.hist).distinct().take(HIST_CAP))
             }
-            account.syncDone(person)
+            if (prefs.music && prefs.playlists) {
+                val out = account.prefsNow().musicLists.size
+                if (out > 0) report += "Playlists de música fora do app: $out"
+            }
+            if (failed.isNotEmpty()) report += "Não sincronizou: " + failed.joinToString(", ")
+            account.syncDone(person, if (prefs.music) report.joinToString("\n") else null)
             clearHome()
             return if (failed.isEmpty()) "" else AccountText.t("Part of the account didn't sync: {p}. Try again later.").replace("{p}", failed.joinToString(", "))
         } catch (e: PersonChanged) {
@@ -316,6 +356,9 @@ internal object AccountSync {
 
     /** a faixa de um álbum no YouTube Music (a música em si, não um clipe) */
     private const val ATV = "MUSIC_VIDEO_TYPE_ATV"
+
+    /** um vídeo comum no YouTube Music */
+    private const val UGC = "MUSIC_VIDEO_TYPE_UGC"
 
     /** o que conta como música numa playlist: faixas e clipes oficiais */
     private val MUSIC_TYPES = setOf(ATV, "MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC")
