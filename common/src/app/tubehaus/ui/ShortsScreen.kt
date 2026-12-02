@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -31,9 +32,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
@@ -268,6 +269,7 @@ private fun ShortPage(app: AppState, v: Video, s: Stream?, active: Boolean) {
     val tall = s?.video?.firstOrNull { it.width > 0 && it.height > 0 }?.let { it.height > it.width } ?: true
     if (mine && phone) DisposableEffect(tall) { player.setZoom(tall); onDispose { player.setZoom(false) } }
     var menu by remember { mutableStateOf(false) }
+    val sheetTint = androidx.compose.material3.BottomSheetDefaults.ContainerColor
     var more by remember(v.id) { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -348,23 +350,34 @@ private fun ShortPage(app: AppState, v: Video, s: Stream?, active: Boolean) {
             // the top: search and the menu at the right, as YouTube's
             Row(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 4.dp, end = 4.dp)) {
                 IconButton(onClick = { app.go(Screen.Search()) }) { Icon(Sym.Search.outline, tr("Search"), tint = Color.White, modifier = Modifier.size(26.dp)) }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Sym.MoreVert.fill, tr("More"), tint = Color.White, modifier = Modifier.size(26.dp)) }
-                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                        val inWl = app.store.inList("wl", v.id)
-                        DropdownMenuItem(text = { Text(tr(if (inWl) "Remove from Watch later" else "Save to Watch later")) }, onClick = { menu = false; app.store.setInList("wl", full, !inWl) })
-                        if (!app.offline.has(v.id) && app.platform.canDownload) DropdownMenuItem(text = { Text(tr("Download")) }, onClick = { menu = false; app.offline.asking = full })
-                        DropdownMenuItem(text = { Text(tr("Not interested")) }, onClick = {
-                            menu = false; Learn.notInterested(app.store, full, channel = false); app.toast(tr("Got it. You'll see less like this"))
-                        })
-                        if (cid.isNotEmpty()) DropdownMenuItem(text = { Text(tr("Don't recommend this channel")) }, onClick = {
-                            menu = false; Learn.notInterested(app.store, full.copy(channelId = cid, author = author), channel = true); app.toast(tr("This channel won't be recommended"))
-                        })
-                    }
-                }
+                IconButton(onClick = { menu = true }) { Icon(Sym.MoreVert.fill, tr("More"), tint = Color.White, modifier = Modifier.size(26.dp)) }
             }
-            // the bottom left: the channel with its Subscribe button, then the title (tap for all of it)
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 76.dp, bottom = 18.dp)) {
+            // Perfect Tube: the ⋮ menu as a sheet of glass from the bottom, as the comments (Shorts' picture can't be
+            // blurred, so it only shows through a little)
+            if (menu) GlassSheet({ menu = false }, tint = if (app.store.settings.value.glass) sheetTint.copy(alpha = 0.86f) else sheetTint) {
+                val inWl = app.store.inList("wl", v.id)
+                @Composable fun Item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, go: () -> Unit) =
+                    Row(Modifier.fillMaxWidth().clickable { menu = false; go() }.padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, null, Modifier.size(22.dp))
+                        Text(label, fontSize = 15.sp, modifier = Modifier.padding(start = 18.dp))
+                    }
+                Item(Sym.WatchLater.outline, tr(if (inWl) "Remove from Watch later" else "Save to Watch later")) { app.store.setInList("wl", full, !inWl) }
+                if (!app.offline.has(v.id) && app.platform.canDownload) Item(Sym.Download.outline, tr("Download")) { app.offline.asking = full }
+                Item(Sym.ThumbDown.outline, tr("Not interested")) {
+                    Learn.notInterested(app.store, full, channel = false); app.toast(tr("Got it. You'll see less like this"))
+                }
+                if (cid.isNotEmpty()) Item(Sym.Block.outline, tr("Don't recommend this channel")) {
+                    Learn.notInterested(app.store, full.copy(channelId = cid, author = author), channel = true); app.toast(tr("This channel won't be recommended"))
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            // the bottom left: the channel with its Subscribe button, then the title (tap for all of it). Perfect Tube:
+            // in a card of glass over the picture (Frosted glass on), as are the buttons on the right
+            val card = app.store.settings.value.glass
+            val glass = if (card) rememberPictureGlass(app, full) else null
+            val cardShape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = if (card) 10.dp else 12.dp, end = 76.dp, bottom = 18.dp)
+                .then(if (glass != null) Modifier.clip(cardShape).background(glass).border(1.dp, pictureRim, cardShape).padding(horizontal = 12.dp, vertical = 10.dp) else Modifier)) {
                 if (author.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).clickable { if (cid.isNotEmpty()) app.go(Screen.Channel(cid, author)) }
                         .padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -393,10 +406,10 @@ private fun ShortPage(app: AppState, v: Video, s: Stream?, active: Boolean) {
             // the buttons down the right, each with its count or word under it, as on YouTube
             Column(Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                RoundAction(if (liked) Sym.ThumbUp.fill else Sym.ThumbUp.outline, tr("Like"), info?.likesText?.ifEmpty { null }, on = liked) { app.store.setInList("likes", full, !liked) }
-                RoundAction(if (disliked) Sym.ThumbDown.fill else Sym.ThumbDown.outline, tr("Dislike"), on = disliked) { app.store.setInList("dislikes", full, !disliked) }
-                if (!app.store.settings.value.hideComments) RoundAction(Sym.Comment.outline, tr("Comments"), info?.commentsCount?.ifEmpty { null }) { comments = true }
-                RoundAction(Sym.Share.outline, tr("Share")) { app.share(v.title, "https://youtube.com/shorts/${v.id}") }
+                RoundAction(if (liked) Sym.ThumbUp.fill else Sym.ThumbUp.outline, tr("Like"), info?.likesText?.ifEmpty { null }, on = liked, glass = glass, burst = true) { app.store.setInList("likes", full, !liked) }
+                RoundAction(if (disliked) Sym.ThumbDown.fill else Sym.ThumbDown.outline, tr("Dislike"), on = disliked, glass = glass) { app.store.setInList("dislikes", full, !disliked) }
+                if (!app.store.settings.value.hideComments) RoundAction(Sym.Comment.outline, tr("Comments"), info?.commentsCount?.ifEmpty { null }, glass = glass) { comments = true }
+                RoundAction(Sym.Share.outline, tr("Share"), glass = glass) { app.share(v.title, "https://youtube.com/shorts/${v.id}") }
                 // the channel's picture last, a rounded square, as YouTube puts the sound's there
                 if (avatar.isNotEmpty()) Box(Modifier.padding(top = 2.dp).size(40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
                     .background(Color(0x33FFFFFF)).clickable { if (cid.isNotEmpty()) app.go(Screen.Channel(cid, author)) }) {
@@ -415,7 +428,6 @@ private fun ShortPage(app: AppState, v: Video, s: Stream?, active: Boolean) {
         }
     }
     // Frosted glass: Shorts' picture can't be blurred (Android draws it apart), so the comments only let it show through a little
-    val sheetTint = androidx.compose.material3.BottomSheetDefaults.ContainerColor
     if (comments) GlassSheet({ comments = false }, tint = if (app.store.settings.value.glass) sheetTint.copy(alpha = 0.86f) else sheetTint) {
         val d = info
         val token = d?.commentsToken
@@ -430,7 +442,7 @@ private fun ShortPage(app: AppState, v: Video, s: Stream?, active: Boolean) {
 }
 
 @Composable
-private fun RoundAction(icon: ImageVector, label: String, count: String? = null, on: Boolean = false, onClick: () -> Unit) {
+private fun RoundAction(icon: ImageVector, label: String, count: String? = null, on: Boolean = false, glass: Color? = null, burst: Boolean = false, onClick: () -> Unit) {
     // turned on: the button gives a little bounce, as YouTube's like does
     val pop = remember { Animatable(1f) }
     var was by remember { mutableStateOf(on) }
@@ -440,7 +452,8 @@ private fun RoundAction(icon: ImageVector, label: String, count: String? = null,
     }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        IconButton(onClick = { haptic.performHapticFeedback(if (on) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn); onClick() }, modifier = Modifier.size(48.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.background(Color(0x33000000), CircleShape)) {
+        IconButton(onClick = { haptic.performHapticFeedback(if (on) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn); onClick() }, modifier = Modifier.then(if (burst) Modifier.likeBurst(on) else Modifier).size(48.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+            .then(if (glass == null) Modifier.background(Color(0x33000000), CircleShape) else Modifier.background(glass, CircleShape).border(1.dp, pictureRim, CircleShape))) {
             Icon(icon, label, tint = Color.White, modifier = Modifier.size(28.dp))
         }
         Text(count ?: label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,

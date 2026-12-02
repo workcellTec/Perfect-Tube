@@ -107,6 +107,8 @@ data class Settings(
     val channelTheme: Boolean = true,
     /** Perfect Tube: the bars, the mini player, the messages and the ⋮ menu show the page blurred behind them (phones) */
     val glass: Boolean = true,
+    /** Perfect Tube: the app's icon on the home screen: "" the dark one, "red", "light" (Platform.setAppIcon) */
+    val appIcon: String = "",
     /** Perfect Tube: "Matte cards", each video a card in a matte colour of its picture (the old Ambilight's key) */
     val ambilight: Boolean = true,
     /** Perfect Tube: the favourite channels (a heart on their page), whose new videos open Home as "Today's digest" */

@@ -675,13 +675,7 @@ private fun TouchOverlay(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = { app.back(hooks = false) }) { Icon(Sym.KeyboardArrowDown.fill, tr(if (fullscreen) "Exit full screen" else "Minimize"), tint = Color.White, modifier = Modifier.size(28.dp)) }
-            Column(Modifier.weight(1f)) {
-                if (fullscreen) {
-                    val v = app.playback.video
-                    Text(v?.title ?: "", color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!v?.author.isNullOrEmpty()) Text(v!!.author, color = Color(0xCCFFFFFF), style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                }
-            }
+            Spacer(Modifier.weight(1f))
             if (app.platform.canPip && app.casting.link == null)
                 IconButton(onClick = { app.platform.startPip() }) { Icon(Sym.Pip.outline, tr("Picture in picture"), tint = Color.White) }
             CastButton(app) { poke() }
@@ -701,11 +695,22 @@ private fun TouchOverlay(
             }
             SkipButton(Sym.SkipNext.fill, tr("Next"), enabled = app.playback.next != null) { app.playback.skipNext() }
         }
-        // bottom: time, full screen, seek bar
+        // bottom: time, full screen, seek bar. Perfect Tube: in full screen with the title and channel, all in one
+        // panel of glass floating over the picture
+        val panel = rememberPictureGlass(app, app.playback.video)
+        val panelShape = RoundedCornerShape(24.dp)
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                .let { if (fullscreen) it.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp) else it },
+                .let { if (fullscreen) it.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).clip(panelShape).background(panel)
+                    .border(1.dp, pictureRim, panelShape).padding(horizontal = 10.dp, vertical = 10.dp) else it },
         ) {
+            if (fullscreen) {
+                val v = app.playback.video
+                Text(v?.title ?: "", color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 12.dp))
+                if (!v?.author.isNullOrEmpty()) Text(v!!.author, color = Color(0xCCFFFFFF), style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp))
+            }
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TimePills(app, st, dragging, remaining) { remaining = !remaining; poke() }
                 Spacer(Modifier.weight(1f))

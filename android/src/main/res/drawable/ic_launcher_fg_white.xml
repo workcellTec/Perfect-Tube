@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Perfect Tube: the mark in white for the red icon: the plates white (the back ones see-through), the play
+     button and the played part of the bar in the red -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.2366" android:scaleY="0.2366" android:translateX="4.79" android:translateY="2.18">
+        <path android:fillColor="#59FFFFFF" android:pathData="M186,80 L289,80 A56,56 0 0 1 345,136 L345,239 A56,56 0 0 1 289,295 L186,295 A56,56 0 0 1 130,239 L130,136 A56,56 0 0 1 186,80 Z" />
+        <path android:fillColor="#99FFFFFF" android:pathData="M158,112 L259,112 A56,56 0 0 1 315,168 L315,269 A56,56 0 0 1 259,325 L158,325 A56,56 0 0 1 102,269 L102,168 A56,56 0 0 1 158,112 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M129,148 L231,148 A54,54 0 0 1 285,202 L285,301 A54,54 0 0 1 231,355 L129,355 A54,54 0 0 1 75,301 L75,202 A54,54 0 0 1 129,148 Z" />
+        <path android:fillColor="#FF2D46" android:strokeColor="#FF2D46" android:strokeWidth="14" android:strokeLineJoin="round" android:pathData="M158,196 L158,266 L216,231 Z" />
+        <path android:fillColor="#FFC2CA" android:pathData="M109,303 L251,303 A5,5 0 0 1 256,308 L256,308 A5,5 0 0 1 251,313 L109,313 A5,5 0 0 1 104,308 L104,308 A5,5 0 0 1 109,303 Z" />
+        <path android:fillColor="#FF2D46" android:pathData="M109,303 L191,303 A5,5 0 0 1 196,308 L196,308 A5,5 0 0 1 191,313 L109,313 A5,5 0 0 1 104,308 L104,308 A5,5 0 0 1 109,303 Z" />
+        <path android:fillColor="#C8102E" android:pathData="M184,308 A12,12 0 1 0 208,308 A12,12 0 1 0 184,308 Z" />
+    </group>
+</vector>

@@ -137,6 +137,16 @@ class AndroidPlatform(private val app: Application) : Platform {
     /** the Downloads page's Change opens Android's folder picker (an SD card too) */
     override val canChooseDownloads: Boolean get() = !isTv
     override fun pickFolder(start: String, done: (String?) -> Unit) { activity?.pickFolder(done) ?: done(null) }
+    // Perfect Tube: the home screen icon is one of the launcher aliases in the manifest, the others switched off
+    override val appIcons: Boolean get() = !isTv
+    override fun setAppIcon(name: String) {
+        val pm = app.packageManager
+        for ((key, alias) in APP_ICONS) {
+            val state = if (key == name) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            runCatching { pm.setComponentEnabledSetting(android.content.ComponentName(app, "app.tubehaus.android.$alias"), state, PackageManager.DONT_KILL_APP) }
+        }
+    }
+
     /** a TV says so by its UI mode (Android TV, Google TV) or the leanback feature */
     private val isTv: Boolean by lazy {
         (app.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
@@ -337,3 +347,6 @@ class AndroidPlatform(private val app: Application) : Platform {
     override fun metered(): Boolean =
         (app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
 }
+
+/** Perfect Tube: the app icons (Settings → Appearance) and their launcher aliases in the manifest */
+private val APP_ICONS = listOf("" to "LauncherDefault", "red" to "LauncherRed", "light" to "LauncherLight")

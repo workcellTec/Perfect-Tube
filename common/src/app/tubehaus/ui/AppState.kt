@@ -4,7 +4,9 @@ import kotlin.concurrent.Volatile
 import app.tubehaus.engine.Sys
 import app.tubehaus.engine.YouTube
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -317,6 +319,10 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
     var playerHaze by mutableStateOf<dev.chrisbanes.haze.HazeState?>(null)
     /** Perfect Tube: the main page whose glow takes a video's colour, and that video's picture (the one it leads with) */
     var featured by mutableStateOf<Pair<Screen, String>?>(null)
+    /** Perfect Tube: a page's row that stays under the top bar once scrolled up there (a channel's tabs); see [PinRow] */
+    var pinRow by mutableStateOf<PinRow?>(null)
+    /** Perfect Tube: the picture just pressed (a video's thumbnail, Thumb), which the video page grows out of when it opens */
+    var openFrom: OpenFrom? = null
 
     fun watch(v: Video, queue: List<Video> = emptyList()) {
         // a middle click: in a window of its own
@@ -370,11 +376,24 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
     }
 
     /** a message with a button (Undo, ...), shown a little longer; [onAction] runs when the button is pressed */
-    fun toast(msg: String, action: String, onAction: () -> Unit) {
+    fun toast(msg: String, action: String, ms: Long? = null, onAction: () -> Unit) {
         toastJob?.cancel()
         toastJob = scope.launch {
-            val r = snackbar.showSnackbar(msg, actionLabel = action, duration = androidx.compose.material3.SnackbarDuration.Long)
+            // [ms]: gone after that long (Perfect Tube), else the snackbar's long time
+            val r = if (ms == null) snackbar.showSnackbar(msg, actionLabel = action, duration = androidx.compose.material3.SnackbarDuration.Long)
+                else kotlinx.coroutines.withTimeoutOrNull(ms) { snackbar.showSnackbar(msg, actionLabel = action, duration = androidx.compose.material3.SnackbarDuration.Indefinite) }
             if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) onAction()
         }
     }
 }
+
+/**
+ * Perfect Tube: a row of [page]'s (a channel's tabs) that the phone's top bar keeps under itself, in its glass,
+ * once the page has scrolled it up there. [y] is where the row's top is on the screen; [content] draws it
+ */
+class PinRow(val page: Screen, val content: @Composable () -> Unit) {
+    var y by mutableFloatStateOf(Float.MAX_VALUE)
+}
+
+/** Perfect Tube: where on the screen video [id]'s picture was when pressed ([at], ms), for the video page to grow out of */
+class OpenFrom(val id: String, val rect: androidx.compose.ui.geometry.Rect, val at: Long)

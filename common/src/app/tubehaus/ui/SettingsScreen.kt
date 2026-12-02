@@ -564,6 +564,14 @@ private fun SettingsRows(
         if (compact && app.platform.touch && !app.platform.tv) r.row("display", tr("Frosted glass") + " glass blur frosted transparent bar") {
             Toggle(tr("Frosted glass"), tr("The bars, the mini player, messages and menus show the page blurred behind them"), s.glass) { b -> set { it.copy(glass = b) } }
         }
+        // Perfect Tube: another icon on the home screen; each one takes the wallpaper's colours with Android's themed icons
+        if (app.platform.appIcons) r.row("display", tr("App icon") + " icon launcher home screen") {
+            val icons = listOf("" to tr("Default"), "red" to tr("Red"), "light" to tr("Light"))
+            Choice(tr("App icon"), icons.firstOrNull { it.first == s.appIcon }?.second ?: tr("Default"), icons) { c ->
+                set { it.copy(appIcon = c) }; app.platform.setAppIcon(c)
+                app.toast(tr("The new icon shows on the home screen in a moment. With themed icons on, it takes the wallpaper's colours"))
+            }
+        }
         if (!app.platform.tv) r.row("display", tr("Matte cards") + " ambilight matte colour cards") {
             Toggle(tr("Matte cards"), tr("Each video is a card in a soft colour taken from its picture"), s.ambilight) { b -> set { it.copy(ambilight = b) } }
         }

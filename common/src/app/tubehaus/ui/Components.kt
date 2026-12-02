@@ -10,6 +10,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.boundsInRoot
 
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.alpha
@@ -310,7 +312,15 @@ fun Thumb(v: Video, app: AppState, modifier: Modifier = Modifier, rounded: Int =
     val pos = app.store.lib.state.value.pos[v.id]
     val hover = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
-    Box(modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(rounded.dp)).hoverable(hover)) {
+    // Perfect Tube: where it is when pressed, so the video page opening from it grows out of it (WatchSheet)
+    val here = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    Box(modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(rounded.dp)).hoverable(hover)
+        .then(if (app.platform.touch) Modifier.onPlaced { here[0] = it }.pointerInput(v.id) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                here[0]?.takeIf { it.isAttached }?.let { app.openFrom = OpenFrom(v.id, it.boundsInRoot(), Sys.nowMs()) }
+            }
+        } else Modifier)) {
         if (v.author.endsWith("- Topic") || v.author.endsWith("- 주제")) {
             // a song's picture is its square cover in grey bars: the cover sharp in the middle, a blur of it behind
             // (YouTube's 16:9 picture of it: the cover is its middle square; the 4:3 one has bars all round)
