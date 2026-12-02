@@ -239,7 +239,8 @@ class GoogleAccount(
     /** confere o login no YouTube, guarda a sessão e já sincroniza; devolve "" ou o erro */
     private suspend fun finishSignIn(login: Login): String {
         val id = store.people.value.current
-        if (sapisid(login.cookie) == null || !hasCookie(login.cookie, "LOGIN_INFO")) return AccountText.t("Google didn't finish the sign-in. Try again.")
+        // o YouTube no celular nem sempre grava LOGIN_INFO: basta o SAPISID, e a conta é conferida logo abaixo
+        if (sapisid(login.cookie) == null) return AccountText.t("Google didn't finish the sign-in. Try again.")
         val before = session
         session = Session(cookie = login.cookie.trim(), visitor = login.visitor.trim(), dataSyncId = login.dataSyncId.trim(), authUser = login.authUser.coerceAtLeast(0))
         val checked = try {
@@ -437,8 +438,6 @@ class GoogleAccount(
             val i = part.indexOf('=')
             if (i <= 0) null else part.substring(0, i).trim() to part.substring(i + 1).trim()
         }.toMap()
-
-        internal fun hasCookie(cookie: String, name: String) = !cookies(cookie)[name].isNullOrBlank()
 
         internal fun sapisid(cookie: String): String? = cookies(cookie).let { m -> SAPISID_NAMES.firstNotNullOfOrNull { m[it]?.takeIf(String::isNotBlank) } }
 
