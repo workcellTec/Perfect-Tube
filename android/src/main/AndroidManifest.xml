@@ -43,6 +43,12 @@
         android:theme="@style/Theme.TubeHaus">
         <meta-data android:name="tubehaus.sabrOnly" android:value="${sabrOnly}" />
 
+        <!-- Perfect Tube: o login da conta Google (GoogleLogin.kt) -->
+        <activity
+            android:name=".GoogleLoginActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

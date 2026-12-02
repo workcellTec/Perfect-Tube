@@ -168,6 +168,7 @@ fun HomeScreen(app: AppState) {
                     if (LocalLook.current == 1) Column { ContinueRow(app) }
                 }
                 NearbyBanner(app)
+                AccountExpiredBanner(app)
             },
         )
     }

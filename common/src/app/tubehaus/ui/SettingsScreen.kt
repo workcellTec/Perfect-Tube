@@ -618,6 +618,7 @@ private fun SettingsRows(
         r.row("focus", tr("Hide thumbnails")) { Toggle(tr("Hide thumbnails"), tr("Titles only, no pictures to click on"), s.hideThumbs) { b -> set { it.copy(hideThumbs = b) } } }
         r.row("focus", tr("Hide comments")) { Toggle(tr("Hide comments"), tr("No comments under videos"), s.hideComments) { b -> set { it.copy(hideComments = b) } } }
         r.row("focus", tr("Hide watched videos")) { Toggle(tr("Hide watched videos"), tr("Videos you've watched to the end are left out of Home, Subscriptions, search and related videos"), s.hideWatched) { b -> set { it.copy(hideWatched = b) } } }
+        if (app.account.view.value.available) r.row("focus", app.tubehaus.account.AccountText.t("Home recommendations") + " google account youtube home mix") { HomeMixItems(app) }
         r.row("focus", tr("Turn off the home feed")) { Toggle(tr("Turn off the home feed"), tr("Home becomes a search page"), s.homeOff) { b -> set { it.copy(homeOff = b) } } }
         r.row("focus", tr("Fade watched videos")) { Toggle(tr("Fade watched videos"), tr("In Subscriptions, videos you've watched are drawn faded"), s.dimWatched) { b -> set { it.copy(dimWatched = b) } } }
         r.row("focus", tr("Group feeds: last 30 days")) { Toggle(tr("Group feeds: last 30 days"), tr("A subscription group shows the last 30 days instead of 7"), s.groupDays >= 30) { b -> set { it.copy(groupDays = if (b) 30 else 7) } } }
@@ -700,6 +701,12 @@ private fun SettingsRows(
             Note(tr("Watch time is counted on this device only and is never sent anywhere. Pausing watch history pauses it too."))
         }
         // ------------------------------------------------------------------ data
+        // Perfect Tube: a conta Google (AccountSettings.kt), só onde a plataforma tem login (Android)
+        if (app.account.view.value.available) {
+            r.group("data", app.tubehaus.account.AccountText.t("Google account"))
+            r.row("data", app.tubehaus.account.AccountText.t("Google account") + " google account login sign in youtube") { GoogleAccountItems(app) }
+            r.group("data", app.tubehaus.account.AccountText.t("Your library"))
+        }
         r.row("data", tr("Pause watch history") + " history") { Toggle(tr("Pause watch history"), tr("Videos you watch aren't added to history and don't shape recommendations"), s.historyOff) { b -> set { it.copy(historyOff = b) } } }
         r.row("data", tr("Don't learn from what I watch")) { Toggle(tr("Don't learn from what I watch"), tr("History stays, but nothing goes into what TubeHaus learned about you"), s.learnOff) { b -> set { it.copy(learnOff = b) } } }
         r.row("data", tr("What TubeHaus learned about you") + " taste recommendations") { SItem(tr("What TubeHaus learned about you"), tr("See and change what your recommendations are based on")) { app.go(Screen.Learned) } }
@@ -863,7 +870,7 @@ private fun SettingsRows(
 
 /** a grey explanation under a setting */
 @Composable
-private fun Note(text: String) {
+internal fun Note(text: String) {
     if (LocalPlatform.current.tv) {
         Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         return
@@ -1074,14 +1081,14 @@ private fun Words(title: String, sub: String, modifier: Modifier) {
 }
 
 @Composable
-private fun SItem(title: String, sub: String, onClick: () -> Unit) {
+internal fun SItem(title: String, sub: String, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
         Words(title, sub, Modifier.fillMaxWidth())
     }
 }
 
 @Composable
-private fun Toggle(title: String, sub: String, on: Boolean, enabled: Boolean = true, set: (Boolean) -> Unit) {
+internal fun Toggle(title: String, sub: String, on: Boolean, enabled: Boolean = true, set: (Boolean) -> Unit) {
     val tv = LocalPlatform.current.tv
     Row(Modifier.fillMaxWidth().heightIn(min = if (tv) 0.dp else 60.dp).toggleable(on, enabled = enabled, role = Role.Switch) { set(it) }
         .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -1141,7 +1148,7 @@ internal fun Choice(title: String, value: String, options: List<Pair<String, Str
  * one raised. A phone stacks it under the name, each option sharing the width. A TV: [Choice].
  */
 @Composable
-private fun Seg(title: String, sel: String, options: List<Pair<String, String>>, pick: (String) -> Unit) {
+internal fun Seg(title: String, sel: String, options: List<Pair<String, String>>, pick: (String) -> Unit) {
     if (LocalPlatform.current.tv) { Choice(title, options.firstOrNull { it.first == sel }?.second ?: options[0].second, options, pick); return }
     val c = MaterialTheme.colorScheme
     val dark = c.background.luminance() < 0.5f

@@ -182,8 +182,16 @@ object InnerTube {
         })
     }
 
-    suspend fun call(endpoint: String, body: Map<String, Any?>, client: Client = Clients.WEB): JsonElement {
-        val visitor = visitor()
+    /**
+     * Perfect Tube: os cabeçalhos da conta Google conectada (cookie e SAPISIDHASH, account/GoogleAccount) para
+     * o site do cliente; null sem conta. Só [call] com signed = true usa.
+     */
+    @Volatile var signer: ((Client) -> Map<String, String>?)? = null
+
+    /** [signed]: como a conta Google (Perfect Tube), só para as listas dela; nunca nos clientes do player */
+    suspend fun call(endpoint: String, body: Map<String, Any?>, client: Client = Clients.WEB, signed: Boolean = false): JsonElement {
+        val auth = if (signed) signer?.invoke(client) ?: throw YtError("Not signed in", YtError.Kind.LOGIN) else null
+        val visitor = auth?.get("X-Goog-Visitor-Id") ?: visitor()
         val payload = buildJsonObject {
             put("context", context(client, visitor))
             for ((k, v) in body) when (v) {
@@ -194,7 +202,7 @@ object InnerTube {
                 else -> put(k, JsonPrimitive(v.toString()))
             }
         }
-        val headers = headers(client, visitor)
+        val headers = headers(client, visitor) + auth.orEmpty()
         // an answer now and then arrives cut off (unreadable JSON): asked once more, then an error the callers
         // handle (the player tries its next client) instead of the parser's message on the screen
         for (attempt in 0..1) {

@@ -369,10 +369,17 @@ class Recommender(private val store: Store, private val feed: Feed) {
         return t.kw.isEmpty() && (Profiles.active(store).isNotEmpty() && t.ch.isEmpty() || lib.hist.isEmpty() && lib.subs.isEmpty())
     }
 
+    /** Perfect Tube: a conta Google conectada, cujas recomendações o Início mistura (AppState liga) */
+    @Volatile var account: app.tubehaus.account.GoogleAccount? = null
+
     // these gather and rank hundreds of videos: off the main thread, so a slow TV box stays responsive
     suspend fun home(n: Int = 60, skip: Set<String> = emptySet()): List<Video> = withContext(Dispatchers.Default) {
         val t = store.taste.value
         val lib = store.lib.value
+        // Perfect Tube: as recomendações da conta ("Da conta" só elas, enquanto houver; "Misturar" intercaladas)
+        val (mode, share) = account?.homeMix() ?: (0 to 0)
+        val theirs = if (mode == 0) emptyList() else fromAccount(skip, t, lib)
+        if (mode == 2 && theirs.isNotEmpty()) return@withContext theirs.take(n).also { shown(it) }
         val cands = ArrayList<Cand>()
         // videos related to what you watched recently (remembered when you watched them)
         for ((_, list) in t.related) cands += list.map { Cand(it.video(), "rel") }
@@ -416,7 +423,33 @@ class Recommender(private val store: Store, private val feed: Feed) {
             cands += seeds.map { q -> async { pool("seed:$q", 3600) { search(q, "pop", q, false) } } }.awaitAll().flatten()
         }
         for (c in cands) if (c.v.id !in sources) sources[c.v.id] = c.src to (c.tag ?: "")
-        rank(cands, n, skip, t, lib.hist.associate { it.id to it }, shorts = false).also { shown(it) }
+        val mine = rank(cands, n, skip, t, lib.hist.associate { it.id to it }, shorts = false)
+        (if (theirs.isEmpty()) mine else mix(mine, theirs, share, n)).also { shown(it) }
+    }
+
+    /** Perfect Tube: o Início da conta sem o que o app esconderia (oculto, não gostei, já visto, já mostrado 5 vezes) */
+    private suspend fun fromAccount(skip: Set<String>, t: Taste, lib: app.tubehaus.data.Library): List<Video> {
+        val hiddenV = t.hiddenVideos.toSet() + lib.dislikes + skip
+        val hiddenC = t.hiddenChannels.toSet()
+        val watched = lib.hist.map { it.id }.toSet()
+        return (account?.homeFeed() ?: emptyList()).filter { v ->
+            v.id !in hiddenV && v.channelId !in hiddenC && v.id !in watched && (impressions[v.id] ?: 0) < 5
+        }.onEach { if (it.id !in sources) sources[it.id] = "acct" to "" }
+    }
+
+    /** Perfect Tube: intercala as duas listas, [share]% da conta, sem repetir vídeo; a que acabar dá lugar à outra */
+    private fun mix(mine: List<Video>, theirs: List<Video>, share: Int, n: Int): List<Video> {
+        val out = ArrayList<Video>()
+        val ids = HashSet<String>()
+        var a = 0; var b = 0; var fromAcct = 0
+        while (out.size < n && (a < mine.size || b < theirs.size)) {
+            val wantAcct = b < theirs.size && (a >= mine.size || fromAcct * 100 < share * (out.size + 1))
+            val v = if (wantAcct) theirs[b++] else mine[a++]
+            if (!ids.add(v.id)) continue
+            out += v
+            if (wantAcct) fromAcct++
+        }
+        return out
     }
 
     /** where Home's videos came from (subscriptions, related, a liked word...), for the 2.0 home's rows */

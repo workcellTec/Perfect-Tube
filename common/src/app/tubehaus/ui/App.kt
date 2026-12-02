@@ -217,6 +217,7 @@ fun App(app: AppState) {
                     if (!app.extra) LaunchedEffect(Unit) {
                         app.fillSubInfo()
                         app.sync.refreshSoon()
+                        app.account.syncSoon()
                         app.whatsNewAfterUpdate()
                         // at start, and every hour for a window left open (Android also asks each time
                         // the app comes back to the front: MainActivity.onStart)
