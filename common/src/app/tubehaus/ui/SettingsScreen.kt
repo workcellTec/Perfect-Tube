@@ -1,5 +1,6 @@
 package app.tubehaus.ui
 
+import app.tubehaus.account.AccountText
 import app.tubehaus.engine.FORK_URL
 import app.tubehaus.engine.Net
 import app.tubehaus.data.Store
@@ -618,7 +619,7 @@ private fun SettingsRows(
         r.row("focus", tr("Hide thumbnails")) { Toggle(tr("Hide thumbnails"), tr("Titles only, no pictures to click on"), s.hideThumbs) { b -> set { it.copy(hideThumbs = b) } } }
         r.row("focus", tr("Hide comments")) { Toggle(tr("Hide comments"), tr("No comments under videos"), s.hideComments) { b -> set { it.copy(hideComments = b) } } }
         r.row("focus", tr("Hide watched videos")) { Toggle(tr("Hide watched videos"), tr("Videos you've watched to the end are left out of Home, Subscriptions, search and related videos"), s.hideWatched) { b -> set { it.copy(hideWatched = b) } } }
-        if (app.account.view.value.available) r.row("focus", app.tubehaus.account.AccountText.t("Home recommendations") + " google account youtube home mix") { HomeMixItems(app) }
+        if (app.account.view.value.available) r.row("focus", AccountText.t("Home recommendations") + " google account youtube home mix") { HomeMixItems(app) }
         r.row("focus", tr("Turn off the home feed")) { Toggle(tr("Turn off the home feed"), tr("Home becomes a search page"), s.homeOff) { b -> set { it.copy(homeOff = b) } } }
         r.row("focus", tr("Fade watched videos")) { Toggle(tr("Fade watched videos"), tr("In Subscriptions, videos you've watched are drawn faded"), s.dimWatched) { b -> set { it.copy(dimWatched = b) } } }
         r.row("focus", tr("Group feeds: last 30 days")) { Toggle(tr("Group feeds: last 30 days"), tr("A subscription group shows the last 30 days instead of 7"), s.groupDays >= 30) { b -> set { it.copy(groupDays = if (b) 30 else 7) } } }
@@ -703,9 +704,9 @@ private fun SettingsRows(
         // ------------------------------------------------------------------ data
         // Perfect Tube: a conta Google (AccountSettings.kt), só onde a plataforma tem login (Android)
         if (app.account.view.value.available) {
-            r.group("data", app.tubehaus.account.AccountText.t("Google account"))
-            r.row("data", app.tubehaus.account.AccountText.t("Google account") + " google account login sign in youtube") { GoogleAccountItems(app) }
-            r.group("data", app.tubehaus.account.AccountText.t("Your library"))
+            r.group("data", AccountText.t("Google account"))
+            r.row("data", AccountText.t("Google account") + " google account login sign in youtube") { GoogleAccountItems(app) }
+            r.group("data", AccountText.t("Your library"))
         }
         r.row("data", tr("Pause watch history") + " history") { Toggle(tr("Pause watch history"), tr("Videos you watch aren't added to history and don't shape recommendations"), s.historyOff) { b -> set { it.copy(historyOff = b) } } }
         r.row("data", tr("Don't learn from what I watch")) { Toggle(tr("Don't learn from what I watch"), tr("History stays, but nothing goes into what TubeHaus learned about you"), s.learnOff) { b -> set { it.copy(learnOff = b) } } }
