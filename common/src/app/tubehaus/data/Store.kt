@@ -200,6 +200,13 @@ class Store(dir: Path) {
         fun personName(entry: String) = entry.substringAfter(":", "")
     }
 
+    /**
+     * Perfect Tube: cada mudança de um toque (inscrição, curtida, Assistir mais tarde, playlist) também vai para a
+     * conta Google, quando a pessoa ligou "Refletir no YouTube" (account/AccountWrite.kt). Recebe o tipo, o id,
+     * ligado ou não, e a playlist. Importações e a sincronização mexem direto em [lib] e não passam por aqui.
+     */
+    @kotlin.concurrent.Volatile var mirror: ((kind: String, id: String, on: Boolean, list: String) -> Unit)? = null
+
     /** with a server connected: the same change for it (the endpoints the web version uses) */
     private fun push(path: String, key: String = "", body: JsonObjectBuilder.() -> Unit) {
         if (settings.value.server.isEmpty()) return
@@ -282,6 +289,7 @@ class Store(dir: Path) {
     fun likeSong(m: SongMeta, on: Boolean) {
         music.update { it.copy(liked = (if (on) listOf(m) else emptyList()) + it.liked.filter { l -> l.id != m.id }) }
         push("/yt/mstate") { put("k", "likes"); if (on) put("item", songJson(m)) else put("drop", m.id) }
+        mirror?.invoke("like", m.id, on, "")
     }
 
     // ---------------------------------------------------------- subscriptions
@@ -290,6 +298,7 @@ class Store(dir: Path) {
     fun subscribe(cid: String, name: String, thumb: String, on: Boolean) {
         lib.update { l -> l.copy(subs = if (on) l.subs + (cid to Sub(name, thumb, now())) else l.subs - cid) }
         push("/yt/sub", "sub:$cid") { put("id", cid); put("on", on); put("name", name); put("thumb", thumb) }
+        mirror?.invoke("sub", cid, on, "")
     }
 
     /** fills in a channel's name and picture (imports often come without them); keeps the subscription date */
@@ -388,9 +397,16 @@ class Store(dir: Path) {
         else -> lib.value.playlists[list]?.items?.any { it.id == id } == true
     }
 
-    fun setInList(list: String, v: Video, on: Boolean) {
+    /** [toAccount] false: uma mudança em massa ("Remove watched videos"), que não vai para a conta Google */
+    fun setInList(list: String, v: Video, on: Boolean, toAccount: Boolean = true) {
         setInListHere(list, v, on)
         push("/yt/list", "list:$list:${v.id}") { put("list", list); put("on", on); video(v.meta()) }
+        if (toAccount) when (list) {
+            "wl" -> mirror?.invoke("wl", v.id, on, "")
+            "likes" -> mirror?.invoke("like", v.id, on, "")
+            "dislikes" -> mirror?.invoke("dislike", v.id, on, "")
+            else -> mirror?.invoke("pl", v.id, on, list)
+        }
     }
 
     private fun setInListHere(list: String, v: Video, on: Boolean) = lib.update { l ->
@@ -424,11 +440,13 @@ class Store(dir: Path) {
             l.playlists[id]?.let { l.copy(playlists = l.playlists + (id to it.copy(title = title.take(150), updated = now()))) } ?: l
         }
         push("/yt/pl/rename", "rename:$id") { put("id", id); put("title", title.take(150)) }
+        mirror?.invoke("plname", title.take(150), true, id)
     }
 
     fun deletePlaylist(id: String) {
         lib.update { it.copy(playlists = it.playlists - id) }
         push("/yt/pl/del") { put("id", id) }
+        mirror?.invoke("pldel", "", true, id)
     }
 
     /** an older server chose another ID for a playlist made here: use its ID, here and in what's still queued */

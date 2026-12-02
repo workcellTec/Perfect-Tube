@@ -261,6 +261,7 @@ class Playback(private val app: AppState) {
         withVideo = false
         abA = -1L; abB = -1L
         countedStart = false
+        accountMs = 0L
         video = v
         // a queue made by hand (#59) keeps going when another video is opened on the way, and as it plays;
         // a playlist's list replaces it
@@ -678,6 +679,8 @@ class Playback(private val app: AppState) {
 
     // ------------------------------------------------------------------ watch time
     private var countedStart = false
+    /** Perfect Tube: quanto deste vídeo tocou; aos 30 s ele vai para o histórico da conta Google (uma vez) */
+    private var accountMs = 0L
     private var lastTick = 0L
     private var pending = 0L
     /** when the bedtime reminder last came up (once a night) */
@@ -695,6 +698,8 @@ class Playback(private val app: AppState) {
         lastTick = now
         pending += step
         streakMs += step
+        if (accountMs < 30_000 && accountMs + step >= 30_000) app.account.watched(v)
+        accountMs += step
         if (pending >= 30_000) { store.addWatch(v, pending / 1000, music); pending %= 1000; checkReminders() }
     }
 

@@ -73,6 +73,32 @@ object AccountText {
         "{n} days ago" to "há {n} dias",
         "{n} h ago" to "há {n} h",
         "{n} min ago" to "há {n} min",
+        // levar para a conta (fase 2)
+        "Take to the account" to "Levar para a conta",
+        "Reflect on YouTube" to "Refletir no YouTube",
+        "Reflect on YouTube?" to "Refletir no YouTube?",
+        "What you do in the app also changes on your account" to "O que você faz no app também muda na sua conta",
+        "Subscribe and unsubscribe" to "Inscrever e cancelar",
+        "Likes and \"Dislike\"" to "Curtidas e \"Não gostei\"",
+        "Videos, Shorts and songs" to "Vídeos, Shorts e músicas",
+        "Save and remove" to "Salvar e tirar",
+        "Only yours that are on the account" to "Só as suas que estão na conta",
+        "A video watched for 30 s goes into the account's history" to "Vídeo assistido por 30 s entra no histórico da conta",
+        "{n} changes waiting to go to the account" to "{n} mudanças esperando para ir à conta",
+        "{n} changes weren't accepted by YouTube" to "{n} mudanças não foram aceitas pelo YouTube",
+        "Each change goes to the account a few seconds later (time for \"Undo\"). \"Unsubscribe from all\" and imports stay in the app only. Videos keep playing without the account." to
+            "Cada mudança vai para a conta uns segundos depois (dá tempo do \"Desfazer\"). \"Cancelar todas as inscrições\" e as importações ficam só no app. Os vídeos continuam tocando sem a conta.",
+        "From now on, subscribing, likes, \"Dislike\", Watch later, your playlists and the history also change on your YouTube account." to
+            "Daqui pra frente, inscrever, curtir, \"não gostei\", Assistir mais tarde, as suas playlists e o histórico também mudam na sua conta do YouTube.",
+        "What is already in the app isn't sent, and bulk changes stay here. YouTube may find changes made by apps that aren't its own odd; the app sends them at a person's pace to avoid that." to
+            "O que já está no app não é enviado, e as mudanças em massa ficam só aqui. O YouTube pode estranhar mudanças feitas por apps que não são dele; o app manda no ritmo de uma pessoa para evitar isso.",
+        "Turn on" to "Ligar",
+        "Only in the app" to "Só no app",
+        "Create on the account too" to "Criar também na conta",
+        "It becomes a private playlist on YouTube, and changes go there" to "Vira uma playlist privada no YouTube, e as mudanças passam a ir para lá",
+        "Created on your account" to "Criada na sua conta",
+        "It's deleted from your YouTube account too." to "Ela também é apagada da sua conta do YouTube.",
+        "Couldn't create the playlist on your account. Try again." to "Não deu para criar a playlist na sua conta. Tente de novo.",
         // a tela de login (Android)
         "This is Google's own page. Use your email, password and 2-step verification as usual. Perfect Tube never sees the password." to
             "Esta é a página do próprio Google. Use e-mail, senha e verificação em duas etapas como sempre. O Perfect Tube não vê a senha.",
