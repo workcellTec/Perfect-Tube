@@ -47,7 +47,6 @@ import app.tubehaus.engine.SearchOptions
 import app.tubehaus.engine.SearchRefine
 import app.tubehaus.engine.Sys
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.FlowRow
@@ -241,7 +240,7 @@ fun SearchScreen(app: AppState, initial: String) {
  */
 @Composable
 private fun SearchFilters(o: SearchOptions, set: (SearchOptions) -> Unit, r: SearchRefine, setR: (SearchRefine) -> Unit, close: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = close) {
+    GlassSheet(close) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             @Composable
             fun group(title: String, options: List<Pair<Int, String>>, now: Int, pick: (Int) -> Unit) {

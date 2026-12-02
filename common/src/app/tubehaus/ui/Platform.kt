@@ -22,6 +22,8 @@ interface Platform {
     val tv: Boolean get() = false
     /** a device with little memory (small TV sticks): lighter pictures, fewer animations */
     val weak: Boolean get() = false
+    /** Perfect Tube: the frosted glass can blur the page behind it (Android 12 and newer); else it shows its colour almost opaque */
+    val blurs: Boolean get() = true
     /** videos can be saved to watch without internet (every app does; a platform without it can say so) */
     val canDownload: Boolean get() = true
     /** Windows: TubeHaus has an icon by the clock it can stay in (desktop/TrayMenu.kt) */

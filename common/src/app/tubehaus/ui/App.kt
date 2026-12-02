@@ -96,7 +96,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -118,6 +117,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
@@ -129,6 +129,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -239,15 +240,18 @@ fun App(app: AppState) {
                         app.player.setCaptionStyle(settings.captionSize, settings.captionBg, settings.captionPos)
                     }
                     LaunchedEffect(settings.audioDevice) { app.player.setAudioDevice(settings.audioDevice) }
-                    app.update?.let { UpdateDialog(app, it) }
-                    if (app.chaptersOpen) ChaptersSheet(app) { app.chaptersOpen = false }
-                    if (app.casting.picking) CastDialog(app)
-                    app.whatsNew?.let { WhatsNewDialog(app, it) }
-                    app.reminder?.let { ReminderDialog(app, it) }
-                    if (!app.extra) SmartDownloads(app)
-                    if (!app.extra) SleepWatch(app)
-                    app.offline.asking?.let { OfflineDialog(app, it) }
-                    if (app.playback.soundOpen) SoundDialog(app) { app.playback.soundOpen = false }
+                    // Perfect Tube: Frosted glass. What opens over every page blurs the page in front (or the open video's)
+                    CompositionLocalProvider(LocalHaze provides app.pageHaze, LocalPlayerHaze provides app.playerHaze) {
+                        app.update?.let { UpdateDialog(app, it) }
+                        if (app.chaptersOpen) ChaptersSheet(app) { app.chaptersOpen = false }
+                        if (app.casting.picking) CastDialog(app)
+                        app.whatsNew?.let { WhatsNewDialog(app, it) }
+                        app.reminder?.let { ReminderDialog(app, it) }
+                        if (!app.extra) SmartDownloads(app)
+                        if (!app.extra) SleepWatch(app)
+                        app.offline.asking?.let { OfflineDialog(app, it) }
+                        if (app.playback.soundOpen) SoundDialog(app) { app.playback.soundOpen = false }
+                    }
                 }
             }
         }
@@ -298,6 +302,25 @@ private fun tabs(app: AppState, phone: Boolean): List<Tab> {
     )
 }
 
+/** Home's wash: how strong the app's colour is at the top of the page, and the page's veil over it in a blurring top bar */
+private const val WASH_TOP = 0.42f
+private const val WASH_VEIL = 0.3f
+
+/**
+ * Home's wash of the app's colour, from the top of the page fading into it over 560dp. [k] how much of it
+ * (it comes and goes), [top] where the page's top is in what draws it (the top bar slides up off the page)
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWash(wash: Color, k: Float, top: Float) {
+    val h = 560.dp.toPx()
+    drawRect(Brush.verticalGradient(
+        0f to wash.copy(alpha = WASH_TOP * k),
+        150.dp.toPx() / h to wash.copy(alpha = 0.22f * k),
+        320.dp.toPx() / h to lerp(wash, Color.Black, 0.5f).copy(alpha = 0.16f * k),
+        1f to Color.Transparent,
+        startY = top, endY = top + h,
+    ), size = androidx.compose.ui.geometry.Size(size.width, minOf(top + h, size.height)))
+}
+
 @Composable
 private fun Shell(app: AppState) {
     val now = app.current
@@ -325,6 +348,7 @@ private fun Shell(app: AppState) {
         now !is Screen.Watch && cur !is Screen.Shorts && cur !is Screen.NowPlaying
     val hazeState = remember { dev.chrisbanes.haze.HazeState() }
     val haze = if (glassOn) hazeState else null
+    DisposableEffect(haze) { app.pageHaze = haze; onDispose { if (app.pageHaze === haze) app.pageHaze = null } }
     val room = remember { BarRoom() }
     // the video page keeps the top bar too (not on a TV, where the picture takes the whole screen)
     val showTop = (cur !is Screen.Watch || !app.platform.tv) && cur !is Screen.Shorts && cur !is Screen.Search && cur !is Screen.NowPlaying
@@ -383,6 +407,24 @@ private fun Shell(app: AppState) {
         // a new page starts with the bars in sight
         if (hide > 0f) androidx.compose.animation.core.animate(hide, 0f, animationSpec = tween(Motion.SHORT, easing = Motion.out)) { v, _ -> hide = v }
     }
+    // Home and its tabs (the chips under the top bar): the app's colour washes down the page from the top and
+    // fades into the background, under the top bar and the strip of Android's status bar alike, so no line
+    // shows where it ends. Not while the video page is open over it
+    val chips = !railShown && cur.underHome() && cur != Screen.Subs && (if (sheet) app.stack.count { it !is Screen.Watch } else app.stack.size) == 1
+    val washK by animateFloatAsState(if (slide && chips && now !is Screen.Watch) 1f else 0f, tween(Motion.MEDIUM), label = "wash")
+    val wash = accent
+    val page = MaterialTheme.colorScheme.background
+    // the top bar over it: blurring, it shows the wash through a light veil of the page's colour; not blurring
+    // (glass off, Android 11 and older) it is the page's colour with the same wash drawn on it. The status bar's
+    // strip takes the colour the bar's top has (the page's own once the bar has slid away), so nothing marks
+    // where one ends and the other begins. It reads how far the bar is gone only while drawing
+    val blurBar = haze != null && app.platform.blurs
+    val strip: (androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit)? = if (washK > 0f) ({
+        val veil = if (blurBar) WASH_VEIL * (1f - hide) else 0f
+        drawRect(page); drawRect(wash.copy(alpha = WASH_TOP * washK * (1f - veil)))
+    }) else null
+    SideEffect { app.topStrip = strip }
+    val washDown = if (washK > 0f) Modifier.drawBehind { drawWash(wash, washK, 0f) } else Modifier
     CompositionLocalProvider(LocalHaze provides haze) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
@@ -390,13 +432,13 @@ private fun Shell(app: AppState) {
             val bar = @Composable {
                 TopBar(app, if (railCollapsed) unfold else if (deskBar) fold else null, page = cur, depth = if (sheet) app.stack.count { it !is Screen.Watch } else app.stack.size, tabs = !railShown)
             }
-            // a phone: the page runs under it (frosted with the glass, the page's colour without), a thin line along its foot
-            // with the chips under it (Home and its tabs) it takes a wash of the app's colour, the glass pills over it
-            val chips = !railShown && cur.underHome() && cur != Screen.Subs && (if (sheet) app.stack.count { it !is Screen.Watch } else app.stack.size) == 1
-            val wash = accent
+            // a phone: the page runs under it (frosted with the glass, the page's colour without), a thin line along its foot.
+            // Over the washed page it is lighter and takes the wash's colour, so the wash carries on through it
             if (slide) Box(Modifier.clipToBounds().onSizeChanged { topPx = it.height }) {
-                Box(Modifier.offset { IntOffset(0, -(hide * topPx).roundToInt()) }.glass(MaterialTheme.colorScheme.background).glassEdge(top = false)
-                    .then(if (chips) Modifier.background(Brush.verticalGradient(listOf(wash.copy(alpha = 0.34f), wash.copy(alpha = 0.12f)))) else Modifier)) { bar() }
+                Box(Modifier.offset { IntOffset(0, -(hide * topPx).roundToInt()) }
+                    .glass(page, alpha = if (blurBar) 0.58f + (WASH_VEIL - 0.58f) * washK else 0.58f)
+                    .then(if (!blurBar && washK > 0f) Modifier.drawBehind { drawWash(wash, washK, hide * topPx) } else Modifier)
+                    .glassEdge(top = false)) { bar() }
             }
             else AnimatedVisibility(navShown || !autoHide, enter = expandVertically(), exit = shrinkVertically()) { bar() }
         } },
@@ -460,7 +502,7 @@ private fun Shell(app: AppState) {
                 layout(p.width, p.height + t + b) { p.place(0, t) }
             }
         CompositionLocalProvider(LocalBarRoom provides if (slide) room else null) {
-        Row(Modifier.fillMaxSize().let { if (haze != null) it.hazeSource(haze) else it }.then(pageRoom).let { if (autoHide) it.nestedScroll(navScroll) else it }) {
+        Row(Modifier.fillMaxSize().let { if (haze != null) it.hazeSource(haze) else it }.then(washDown).then(pageRoom).let { if (autoHide) it.nestedScroll(navScroll) else it }) {
             // tablets: the side rail steps aside while watching, so the video gets the room
             if (railShown) AnimatedVisibility(navShown || !autoHide, enter = expandHorizontally(), exit = shrinkHorizontally()) {
                 NavigationRail(

@@ -7,14 +7,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import app.tubehaus.engine.Dislikes
 import app.tubehaus.engine.Details
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.material3.ModalBottomSheet
 import dev.chrisbanes.haze.hazeSource
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -252,7 +251,7 @@ fun WatchScreen(app: AppState) {
                         exit = androidx.compose.animation.slideOutVertically(tween(Motion.SHORT + 50, easing = Motion.emphasizedOut)) { it } +
                             androidx.compose.animation.fadeOut(tween(Motion.SHORT + 50)),
                     ) {
-                        PullDown({ descOpen = false }) { grip -> DescriptionPanel(app, v, grip) { descOpen = false } }
+                        PullDown(v, { descOpen = false }) { grip -> DescriptionPanel(app, v, grip) { descOpen = false } }
                     }
                 }
             }
@@ -485,7 +484,7 @@ private fun Info(app: AppState, v: Video, flush: Boolean = false, openDescriptio
 @Composable
 private fun DescriptionSheet(app: AppState, v: Video, viewsText: String, onClose: () -> Unit) {
     // open all the way at once, as the player's settings sheet does
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    GlassSheet(onClose, tint = rememberVideoTint(v, androidx.compose.material3.BottomSheetDefaults.ContainerColor), skipPartiallyExpanded = true,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
         DescriptionBody(app, v, viewsText, onClose)
     }
@@ -1049,6 +1048,7 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: () -> Int) {
         // Frosted glass: the page under the video is what the player's settings menu shows blurred
         val pageHaze = remember { dev.chrisbanes.haze.HazeState() }
         val playerHaze = if (app.store.settings.state.collectAsState().value.glass) pageHaze else null
+        DisposableEffect(playerHaze) { app.playerHaze = playerHaze; onDispose { if (app.playerHaze === playerHaze) app.playerHaze = null } }
         // the page behind the video: fades as the sheet folds away, and holds the touches while open
         if (!mini) Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = (1f - f.value * 1.15f).coerceIn(0f, 1f) }.background(c.background)
@@ -1061,9 +1061,10 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: () -> Int) {
             Modifier.fillMaxSize().padding(top = with(d) { (top + videoH).toDp() })
                 .graphicsLayer { translationY = f.value * range; alpha = (1f - f.value * 2.5f).coerceIn(0f, 1f) },
         ) {
-            // the open video page covers the page the glass blurs: its menus stay solid
-            androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides null) {
-                Box(if (playerHaze != null) Modifier.fillMaxSize().hazeSource(playerHaze) else Modifier.fillMaxSize()) { PhoneBody(app, v, list) }
+            // the open video page covers the page the glass blurs: its menus, panels and messages blur this one
+            // instead (its list is the source, PhoneBody)
+            androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides null, LocalPlayerHaze provides playerHaze) {
+                PhoneBody(app, v, list)
             }
         }
         // the mini player's bar; the video sits on its left end. Frosted glass: the page shows blurred through
@@ -1145,7 +1146,8 @@ private fun PhoneBody(app: AppState, v: Video, list: androidx.compose.foundation
     BackHook(app, front && (commentsOpen || transcriptOpen || descOpen)) { commentsOpen = false; transcriptOpen = false; descOpen = false }
     Box(Modifier.fillMaxSize().riseIn(v.id)) {
         // the last rows clear of the navigation bar, which the page runs under
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues()) {
+        val ph = LocalPlayerHaze.current
+        LazyColumn(Modifier.fillMaxSize().let { if (ph != null) it.hazeSource(ph) else it }, state = list, contentPadding = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues()) {
             item { PlayerNotes(app) }
             under(app, v, openDescription = { commentsOpen = false; transcriptOpen = false; descOpen = true })
             if (token != null) item { CommentsTeaser(token, app.playback.details?.commentsCount.orEmpty().takeIf { !app.store.settings.value.calm }.orEmpty()) { commentsOpen = true } }
@@ -1158,7 +1160,7 @@ private fun PhoneBody(app: AppState, v: Video, list: androidx.compose.foundation
             exit = androidx.compose.animation.slideOutVertically(tween(Motion.SHORT + 50, easing = Motion.emphasizedOut)) { it } +
                 androidx.compose.animation.fadeOut(tween(Motion.SHORT + 50)),
         ) {
-            PullDown({ commentsOpen = false }) { grip -> if (token != null) CommentsPanel(app, token, handle = grip) { commentsOpen = false } }
+            PullDown(v, { commentsOpen = false }) { grip -> if (token != null) CommentsPanel(app, token, handle = grip) { commentsOpen = false } }
         }
         androidx.compose.animation.AnimatedVisibility(
             transcriptOpen && hasCaptions,
@@ -1167,7 +1169,7 @@ private fun PhoneBody(app: AppState, v: Video, list: androidx.compose.foundation
             exit = androidx.compose.animation.slideOutVertically(tween(Motion.SHORT + 50, easing = Motion.emphasizedOut)) { it } +
                 androidx.compose.animation.fadeOut(tween(Motion.SHORT + 50)),
         ) {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
+            Box(Modifier.fillMaxSize().panelGlass(v).navigationBarsPadding()) {
                 TranscriptPanel(app) { transcriptOpen = false }
             }
         }
@@ -1178,14 +1180,14 @@ private fun PhoneBody(app: AppState, v: Video, list: androidx.compose.foundation
             exit = androidx.compose.animation.slideOutVertically(tween(Motion.SHORT + 50, easing = Motion.emphasizedOut)) { it } +
                 androidx.compose.animation.fadeOut(tween(Motion.SHORT + 50)),
         ) {
-            PullDown({ descOpen = false }) { grip -> DescriptionPanel(app, v, grip) { descOpen = false } }
+            PullDown(v, { descOpen = false }) { grip -> DescriptionPanel(app, v, grip) { descOpen = false } }
         }
     }
 }
 
 /** A panel over the space under the video that its top pulls down: it follows the finger and closes past a quarter (or flung). */
 @Composable
-private fun PullDown(onClose: () -> Unit, content: @Composable (grip: Modifier) -> Unit) {
+private fun PullDown(v: Video, onClose: () -> Unit, content: @Composable (grip: Modifier) -> Unit) {
     val scope = rememberCoroutineScope()
     val down = remember { Animatable(0f) }
     var tall by remember { mutableStateOf(1f) }
@@ -1209,7 +1211,17 @@ private fun PullDown(onClose: () -> Unit, content: @Composable (grip: Modifier) 
         )
     }
     Box(Modifier.fillMaxSize().onSizeChanged { tall = it.height.toFloat().coerceAtLeast(1f) }
-        .graphicsLayer { translationY = down.value }.background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
+        .graphicsLayer { translationY = down.value }.panelGlass(v).navigationBarsPadding()) {
         content(grip)
     }
+}
+
+/**
+ * Perfect Tube: Frosted glass for a panel over the space under the video (comments, description, transcript):
+ * the page under it blurred, in the video's colour, dense enough for reading. Without the glass, the page's colour
+ */
+@Composable
+private fun Modifier.panelGlass(v: Video): Modifier {
+    val ph = LocalPlayerHaze.current ?: return this.background(MaterialTheme.colorScheme.background)
+    return this.glass(rememberVideoTint(v, MaterialTheme.colorScheme.background), alpha = 0.8f, blur = GLASS_BLUR * 1.4f, haze = ph)
 }

@@ -157,8 +157,9 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             // not the bottom: the pages run under the clear navigation bar and keep their own last rows above it
-            // Perfect Tube: on a channel's page the strip under the status bar takes the page's shades (ChannelTheme.kt)
-            Box(Modifier.fillMaxSize().drawBehind { state.pageBg?.let { drawRect(it) } }.let { if (state.fullscreen || state.pip) it else it.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top + androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)) }) { App(state) }
+            // Perfect Tube: on a channel's page the strip under the status bar takes the page's shades (ChannelTheme.kt),
+            // on Home the top of its wash (Shell)
+            Box(Modifier.fillMaxSize().drawBehind { state.pageBg?.let { drawRect(it) }; state.topStrip?.invoke(this) }.let { if (state.fullscreen || state.pip) it else it.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top + androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)) }) { App(state) }
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {

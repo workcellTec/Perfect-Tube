@@ -1,6 +1,5 @@
 package app.tubehaus.ui
 
-import androidx.compose.material3.ModalBottomSheet
 import app.tubehaus.engine.BotWall
 import app.tubehaus.engine.Details
 import app.tubehaus.engine.Sys
@@ -34,7 +33,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.pager.PagerState
@@ -416,7 +414,9 @@ private fun ShortPage(app: AppState, v: Video, s: Stream?, active: Boolean) {
             }
         }
     }
-    if (comments) ModalBottomSheet(onDismissRequest = { comments = false }) {
+    // Frosted glass: Shorts' picture can't be blurred (Android draws it apart), so the comments only let it show through a little
+    val sheetTint = androidx.compose.material3.BottomSheetDefaults.ContainerColor
+    if (comments) GlassSheet({ comments = false }, tint = if (app.store.settings.value.glass) sheetTint.copy(alpha = 0.86f) else sheetTint) {
         val d = info
         val token = d?.commentsToken
         Box(Modifier.fillMaxWidth().fillMaxHeight(0.7f)) {

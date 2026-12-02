@@ -86,13 +86,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -642,22 +639,9 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
         // Perfect Tube: Frosted glass. The video page shows blurred through it, tinted in the colour of the video's
         // channel (its picture, else the video's), instead of a solid black sheet
         val ph = LocalPlayerHaze.current
-        val c = MaterialTheme.colorScheme
-        ModalBottomSheet(
-            onDismissRequest = { settings = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = if (ph != null) Color.Transparent else c.surfaceContainerLow,
-            dragHandle = if (ph != null) null else ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() }),
-            contentWindowInsets = if (ph != null) ({ androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) }) else ({ androidx.compose.material3.BottomSheetDefaults.windowInsets }),
-        ) {
-            val tint = if (ph == null) c.surfaceContainerLow else {
-                val v = app.playback.video
-                val seed = rememberBannerAccent(v?.avatar) ?: rememberBannerAccent(v?.thumb) ?: accent
-                androidx.compose.ui.graphics.lerp(c.surfaceContainer, seed, 0.3f)
-            }
-            Column(Modifier.fillMaxWidth().then(if (ph != null) Modifier.glass(tint, alpha = 0.62f, blur = GLASS_BLUR * 1.4f, haze = ph).navigationBarsPadding() else Modifier)) {
-                if (ph != null) androidx.compose.material3.BottomSheetDefaults.DragHandle(Modifier.align(Alignment.CenterHorizontally))
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { SettingsPages(app) { settings = false } }
-            }
+        GlassSheet({ settings = false }, tint = if (ph == null) MaterialTheme.colorScheme.surfaceContainerLow else rememberVideoTint(app.playback.video),
+            alpha = 0.62f, skipPartiallyExpanded = true, haze = ph) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { SettingsPages(app) { settings = false } }
         }
     }
 }
@@ -994,7 +978,8 @@ internal fun ChaptersSheet(app: AppState, onClose: () -> Unit) {
     val pos = player.state.collectAsState().value.positionMs
     val chapters = app.playback.chapters
     val now = chapters.lastOrNull { it.startMs <= pos }
-    ModalBottomSheet(onDismissRequest = onClose) {
+    // Frosted glass: the page under the video shows blurred through it (it opens over the video page)
+    GlassSheet(onClose, tint = rememberVideoTint(app.playback.video, androidx.compose.material3.BottomSheetDefaults.ContainerColor)) {
         Text(tr("Chapters"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         LazyColumn(Modifier.fillMaxWidth()) {
             items(chapters) { c ->
