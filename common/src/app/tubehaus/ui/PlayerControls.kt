@@ -93,6 +93,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
+import app.tubehaus.engine.PlayerLog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -1293,7 +1296,8 @@ internal fun ColumnScope.SettingsPages(app: AppState, pageState: androidx.compos
                 }) { pb.soundOpen = true; dismiss() }
             }
             if (!short) SheetHeader(tr("More"))
-            if (shown(false)) SheetRow(Sym.Bolt.outline, tr("Stats for nerds"), "") { page = "n" }
+            // Perfect Tube: o Diagnóstico do player no lugar das Estatísticas para nerds, à mão quando um vídeo não abre
+            if (shown(false)) SheetRow(Sym.Bolt.outline, tr("Player diagnostics"), "") { page = "n" }
             if (short && page == "") SheetRow(Sym.Menu.outline, tr("More settings"), "") { page = "more" }
             Spacer(Modifier.height(8.dp))
         }
@@ -1318,29 +1322,17 @@ internal fun ColumnScope.SettingsPages(app: AppState, pageState: androidx.compos
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
         "n" -> {
-            val s = app.playback.stream
-            // what plays now, as the player reports it; before, Auto showed the highest the video has (4K) whatever played (#167)
-            val v = s?.video?.firstOrNull { st.videoItag > 0 && it.itag == st.videoItag }
-                ?: s?.video?.filter { st.height == 0 || it.height == st.height }?.maxByOrNull { it.height * 1000 + it.bitrate / 1000 }?.takeIf { st.videoItag == 0 && st.height > 0 }
-            val a = s?.audio?.firstOrNull { st.audioItag > 0 && it.itag == st.audioItag }
-                ?: s?.audio?.firstOrNull { st.audioTrack == null || it.audioTrack == null || it.audioTrack.startsWith(st.audioTrack!!) }
-            val lines = listOfNotNull(
-                tr("Video ID") to (s?.id ?: st.videoId ?: ""),
-                tr("Through") to (s?.client ?: ""),
-                tr("Resolution") to (v?.let { "${it.width}x${it.height}@${it.fps}" + if (st.height == 0) " (" + tr("Auto") + ")" else "" } ?: ""),
-                tr("Video codec") to (v?.let { "${it.codecs} (itag ${it.itag}, ${it.bitrate / 1000} kbps)" } ?: ""),
-                tr("Audio codec") to (a?.let { "${it.codecs} (itag ${it.itag}, ${it.bitrate / 1000} kbps, ${it.sampleRate} Hz)" } ?: ""),
-                tr("Buffer health") to "${(st.bufferedMs - st.positionMs).coerceAtLeast(0) / 100 / 10.0} s",
-                tr("Speed") to "${st.speed}x",
-                s?.live?.takeIf { it }?.let { tr("LIVE") to (s.hls?.let { "HLS" } ?: "") },
-            ).filter { it.second.isNotEmpty() }
-            SelectableInSheet(app) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    for ((k, x) in lines) Row(Modifier.padding(vertical = 3.dp)) {
-                        Text(k, Modifier.width(120.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(x, style = MaterialTheme.typography.bodySmall)
-                    }
+            var log by remember { mutableStateOf(PlayerLog.text()) }
+            val scroll = rememberScrollState()
+            // the newest lines are at the end
+            LaunchedEffect(log) { scroll.scrollTo(scroll.maxValue) }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Row {
+                    TextButton(onClick = { app.platform.share("Perfect Tube: " + tr("Player diagnostics"), "$APP_NAME $VERSION\n" + log) }, enabled = log.isNotEmpty()) { Text(tr("Share")) }
+                    TextButton(onClick = { PlayerLog.clear(); log = "" }) { Text(tr("Clear")) }
                 }
+                Text(log.ifEmpty { tr("Nothing yet: play a video and come back.") },
+                    Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(scroll), style = MaterialTheme.typography.bodySmall)
             }
         }
         "q" -> {
