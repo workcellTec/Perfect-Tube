@@ -255,6 +255,8 @@ private fun PhoneSettings(app: AppState, start: String?) {
     var q by remember { mutableStateOf("") }
     val search: LazyListScope.() -> Unit = {
         item("title") { title(tr("Settings")) }
+        // Perfect Tube: a conta no topo, como o perfil nas configurações do Android (AccountSettings.kt)
+        if (q.isBlank()) item("account") { AccountCard(app) }
         item("search") { SearchField(q, { q = it }, tr("Search settings..."), Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
     }
     if (q.isNotBlank()) { SettingsRows(app, null, q.trim(), modifier = page, head = search); return }
@@ -563,6 +565,9 @@ private fun SettingsRows(
         // Perfect Tube: the page blurred behind the bars (Glass.kt); phones only
         if (compact && app.platform.touch && !app.platform.tv) r.row("display", tr("Frosted glass") + " glass blur frosted transparent bar") {
             Toggle(tr("Frosted glass"), tr("The bars, the mini player, messages and menus show the page blurred behind them"), s.glass) { b -> set { it.copy(glass = b) } }
+        }
+        if (!app.platform.tv) r.row("display", tr("Ambilight") + " ambilight glow colours cards") {
+            Toggle(tr("Ambilight"), tr("The title under each video glows in the colours of its picture"), s.ambilight) { b -> set { it.copy(ambilight = b) } }
         }
         r.row("display", tr("Logo in the top bar") + " logo", advanced = true) {
             Toggle(tr("Logo in the top bar"), tr("The TubeHaus name and house at the top"), !s.hideLogo) { b -> set { it.copy(hideLogo = !b) } }

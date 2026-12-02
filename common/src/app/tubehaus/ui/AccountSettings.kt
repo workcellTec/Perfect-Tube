@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -157,6 +159,91 @@ internal fun GoogleAccountItems(app: AppState) {
         confirmButton = { TextButton(onClick = { leaving = false; acc.signOut(); HomeCtl.changed() }) { Text(t("Sign out")) } },
         dismissButton = { TextButton(onClick = { leaving = false }) { Text(tr("Cancel")) } },
     )
+}
+
+/**
+ * O topo das Configurações no celular, como o perfil no topo das configurações do Android: a conta, que abre
+ * Seus dados, e três atalhos (sincronizar, o que trazer, trocar de conta). Sem conta, o convite para entrar.
+ */
+@Composable
+internal fun AccountCard(app: AppState) {
+    val acc = app.account
+    LaunchedEffect(Unit) { acc.refreshView() }
+    val v by acc.view.collectAsState()
+    if (!v.available) return
+    var busy by remember { mutableStateOf(false) }
+    var switching by remember { mutableStateOf(false) }
+    val c = MaterialTheme.colorScheme
+    val open = { app.go(Screen.SettingsPage("data")) }
+    val signIn = {
+        busy = true
+        acc.signIn { err -> busy = false; if (err.isNotEmpty()) app.toast(err) else { app.toast(t("Account connected")); HomeCtl.changed() } }
+    }
+    val shape = RoundedCornerShape(24.dp)
+    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp).fillMaxWidth().clip(shape).background(c.surfaceContainer)) {
+        if (!v.signedIn) {
+            Row(Modifier.fillMaxWidth().tvClickable(shape) { if (!busy) signIn() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(56.dp).clip(CircleShape).background(c.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                    if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    else Icon(Sym.Person.outline, null, Modifier.size(26.dp), tint = c.onSurfaceVariant)
+                }
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(t("Sign in with your Google account"), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(if (v.prefs.expired) t("Google ended your account's session. Sign in again.") else t("Bring your subscriptions, playlists and history"),
+                        fontSize = 13.sp, color = if (v.prefs.expired) c.error else c.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+            return@Column
+        }
+        Row(Modifier.fillMaxWidth().tvClickable(shape, onClick = open).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            // a foto num anel da cor do app
+            Box(Modifier.size(64.dp).border(3.dp, accent, CircleShape).padding(5.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
+                Text(v.name.take(1).uppercase(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                if (v.photo.isNotEmpty()) Img(v.photo, Modifier.size(54.dp).clip(CircleShape))
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(v.name, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOf(v.handle, t("Google account")).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 13.sp, color = c.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val ok = v.error.isEmpty()
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (ok) Color(0xFF3CCF7F) else c.error))
+                    Text(if (ok) syncLine(v.syncing, v.prefs.lastSync) else v.error, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (ok) Color(0xFF7EE2A8) else c.error, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp))
+                }
+            }
+            Icon(Sym.ChevronRight.outline, null, tint = c.onSurfaceVariant)
+        }
+        androidx.compose.material3.HorizontalDivider(color = c.outlineVariant.copy(alpha = 0.5f))
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            val line = @Composable { Box(Modifier.width(1.dp).fillMaxHeight().background(c.outlineVariant.copy(alpha = 0.5f))) }
+            Shortcut(t("Sync"), { if (!v.syncing) acc.syncNow() }) {
+                if (v.syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Icon(Sym.Replay.outline, null, Modifier.size(20.dp))
+            }
+            line()
+            Shortcut(t("What to bring"), open) { Icon(Sym.Download.outline, null, Modifier.size(20.dp)) }
+            line()
+            Shortcut(t("Switch account"), { switching = true }) { Icon(Sym.SwapVert.outline, null, Modifier.size(20.dp)) }
+        }
+    }
+    if (switching) AlertDialog(
+        onDismissRequest = { switching = false },
+        title = { Text(t("Switch account?")) },
+        text = { Text(t("This account's session is deleted from this device and Google's page opens to sign in with another one. What already came from the account stays in your library.")) },
+        confirmButton = { TextButton(onClick = { switching = false; acc.signOut(); HomeCtl.changed(); signIn() }) { Text(t("Switch")) } },
+        dismissButton = { TextButton(onClick = { switching = false }) { Text(tr("Cancel")) } },
+    )
+}
+
+/** um dos atalhos sob a conta: o ícone e o nome, um terço da largura */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.Shortcut(label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    Column(Modifier.weight(1f).tvClickable(RoundedCornerShape(0.dp), onClick = onClick).padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { icon() }
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+    }
 }
 
 /** "Conectada · sincronizada há 5 min" */

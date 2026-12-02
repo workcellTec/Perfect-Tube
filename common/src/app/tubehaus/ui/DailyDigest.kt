@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -102,48 +103,51 @@ fun DailyDigest(app: AppState) {
     val byChannel = items.groupBy { it.channelId }
     var open by remember { mutableStateOf<Int?>(null) }
     val c = MaterialTheme.colorScheme
-    Column(
-        Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp))
-            .background(c.surfaceContainer).padding(vertical = 14.dp),
-    ) {
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Today's digest"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            Text(tr("{n} new · {c} channels").replace("{n}", "${items.size}").replace("{c}", "${byChannel.size}"),
-                style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+    // with no favourites picked yet: how to pick them is said once, in a small message, not on the row every time
+    LaunchedEffect(picked) {
+        if (!picked && !set.digestTipShown) {
+            app.toast(tr("From the channels you watch most. Tap the heart on a channel's page to pick your favourites."))
+            app.store.settings.update { it.copy(digestTipShown = true) }
         }
-        Text(
-            if (picked) tr("New since yesterday from your favourite channels")
-            else tr("From the channels you watch most. Tap the heart on a channel's page to pick your favourites."),
-            style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp),
-        )
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    }
+    // no card: the title with the count and "Watch all" on one line, the channels' rings under it, a line below
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("Today's digest"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                Text(tr(if (picked) "{n} new videos from {c} favourite channels" else "{n} new videos from the channels you watch most")
+                    .replace("{n}", "${items.size}").replace("{c}", "${byChannel.size}"),
+                    style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Button(
+                onClick = { app.watch(items.first(), items) }, modifier = Modifier.padding(start = 10.dp).height(40.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = onAccent(accent)),
+            ) {
+                Icon(Sym.PlayArrow.fill, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(tr("Watch all"), fontWeight = FontWeight.Bold)
+            }
+        }
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(byChannel.entries.toList(), key = { it.key }) { (cid, list) ->
-                val fresh = list.any { it.id !in digestSeen }
+                val left = list.count { it.id !in digestSeen }
                 Column(
-                    Modifier.width(72.dp).clip(RoundedCornerShape(12.dp)).clickable { open = items.indexOf(list.first()) },
+                    Modifier.width(74.dp).clip(RoundedCornerShape(12.dp)).clickable { open = items.indexOf(list.first()) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box {
-                        Box(Modifier.size(66.dp).border(3.dp, if (fresh) accent else c.outline, CircleShape).padding(5.dp)) {
-                            Avatar(list.first().avatar, 56)
-                        }
-                        Box(
-                            Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 2.dp).size(22.dp).clip(CircleShape)
-                                .background(c.surfaceContainer).padding(2.dp).clip(CircleShape).background(accent),
-                            contentAlignment = Alignment.Center,
-                        ) { Text("${list.size}", color = onAccent(accent), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    // red while something is still unseen, grey once all of it was opened
+                    Box(Modifier.size(70.dp).border(3.dp, if (left > 0) accent else c.outline, CircleShape).padding(5.dp)) {
+                        Avatar(list.first().avatar, 60)
                     }
-                    Text(list.first().author.ifEmpty { lib.subs[cid]?.name ?: "" }, style = MaterialTheme.typography.labelSmall,
+                    Text(list.first().author.ifEmpty { lib.subs[cid]?.name ?: "" }, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+                    Text(when (left) { 0 -> tr("seen"); 1 -> tr("1 new"); else -> tr("{n} new").replace("{n}", "$left") },
+                        style = MaterialTheme.typography.labelSmall, color = if (left > 0) accent.copy(alpha = 0.85f) else c.onSurfaceVariant, maxLines = 1)
                 }
             }
         }
-        FilledTonalButton(onClick = { app.watch(items.first(), items) }, modifier = Modifier.padding(horizontal = 16.dp).height(40.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp)) {
-            Icon(Sym.PlayArrow.fill, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(tr("Watch all in a row"))
-        }
+        HorizontalDivider(Modifier.padding(top = 14.dp), color = c.outlineVariant.copy(alpha = 0.5f))
     }
     open?.let { start -> DigestStories(app, items, start) { open = null } }
 }

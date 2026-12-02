@@ -639,8 +639,25 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
     }
     if (touch && settings) {
         // opened all the way and scrolling: a phone held sideways has room for only a few rows
-        ModalBottomSheet(onDismissRequest = { settings = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { SettingsPages(app) { settings = false } }
+        // Perfect Tube: Frosted glass. The video page shows blurred through it, tinted in the colour of the video's
+        // channel (its picture, else the video's), instead of a solid black sheet
+        val ph = LocalPlayerHaze.current
+        val c = MaterialTheme.colorScheme
+        ModalBottomSheet(
+            onDismissRequest = { settings = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = if (ph != null) Color.Transparent else c.surfaceContainerLow,
+            dragHandle = if (ph != null) null else ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() }),
+            contentWindowInsets = if (ph != null) ({ androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) }) else ({ androidx.compose.material3.BottomSheetDefaults.windowInsets }),
+        ) {
+            val tint = if (ph == null) c.surfaceContainerLow else {
+                val v = app.playback.video
+                val seed = rememberBannerAccent(v?.avatar) ?: rememberBannerAccent(v?.thumb) ?: accent
+                androidx.compose.ui.graphics.lerp(c.surfaceContainer, seed, 0.3f)
+            }
+            Column(Modifier.fillMaxWidth().then(if (ph != null) Modifier.glass(tint, alpha = 0.62f, blur = GLASS_BLUR * 1.4f, haze = ph).navigationBarsPadding() else Modifier)) {
+                if (ph != null) androidx.compose.material3.BottomSheetDefaults.DragHandle(Modifier.align(Alignment.CenterHorizontally))
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { SettingsPages(app) { settings = false } }
+            }
         }
     }
 }

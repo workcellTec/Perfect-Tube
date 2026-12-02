@@ -12,6 +12,14 @@ object AccountText {
 
     private val PT = mapOf(
         "Account connected" to "Conta conectada",
+        "Bring your subscriptions, playlists and history" to "Traga inscrições, playlists e histórico",
+        "Sync" to "Sincronizar",
+        "What to bring" to "O que trazer",
+        "Switch account" to "Trocar conta",
+        "Switch account?" to "Trocar de conta?",
+        "This account's session is deleted from this device and Google's page opens to sign in with another one. What already came from the account stays in your library." to
+            "A sessão desta conta sai deste aparelho e a página do Google abre para você entrar com outra. O que já veio da conta continua na sua biblioteca.",
+        "Switch" to "Trocar",
         "Added to the ones in the app" to "Somadas às do app",
         "Bring from the account" to "Trazer da conta",
         "Connected · synced {ago}" to "Conectada · sincronizada {ago}",

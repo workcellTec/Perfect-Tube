@@ -170,27 +170,41 @@ fun Modifier.tvClickable(shape: Shape = RoundedCornerShape(12.dp), onLongClick: 
     return tvFocus(shape).combinedClickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onLongClick = onLongClick, onClick = onClick)
 }
 
+/** Perfect Tube: the chips of the phone's top row (TopTabs): glass pills, the chosen one in the app's colour */
+val LocalGlassChips = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /**
  * A chip as the web app 1.0 draws them: a pill, the chosen one filled with the text color (white on
  * dark, black on light), the others a quiet grey. Home, Subscriptions' groups, search, comments.
+ * [live]: a red dot that pulses before the name (the Live tab).
  */
 @Composable
-fun Chip(selected: Boolean, onClick: () -> Unit, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
+fun Chip(selected: Boolean, onClick: () -> Unit, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, live: Boolean = false) {
     val c = MaterialTheme.colorScheme
+    // Perfect Tube: the phone's top row, glass pills over the tinted top bar (mockup "Pílulas de vidro")
+    val pill = LocalGlassChips.current
     // YouTube's chips: rounded rectangles (a TV keeps the pills, easier to see from the sofa)
     val tvChip = LocalPlatform.current.tv
-    val shape = if (tvChip) RoundedCornerShape(50) else RoundedCornerShape(8.dp)
+    val shape = if (tvChip || pill) RoundedCornerShape(50) else RoundedCornerShape(8.dp)
     // Perfect Tube: on a channel's page the chosen one in the channel's colour; with Frosted glass the others see-through
-    val tint = LocalAccent.current
-    val off = if (LocalHaze.current != null) c.onSurface.copy(alpha = 0.10f) else c.surfaceVariant
+    val tint = if (pill) accent else LocalAccent.current
+    val off = if (pill || LocalHaze.current != null) c.onSurface.copy(alpha = 0.10f) else c.surfaceVariant
     // the colours turn over smoothly when it is chosen
     val bg by animateColorAsState(if (selected) tint ?: c.onSurface else off, tween(Motion.SHORT))
     val fg by animateColorAsState(if (selected) (if (tint != null) onAccent(tint) else c.surface) else c.onSurface, tween(Motion.SHORT))
     Row(
-        Modifier.height(if (tvChip) 36.dp else 32.dp).tvClickable(shape, sink = 0.94f, onClick = onClick).semantics { this.selected = selected }.clip(shape).background(bg)
-            .padding(horizontal = if (icon != null && label.isEmpty()) 10.dp else 12.dp),
+        Modifier.height(if (tvChip) 36.dp else if (pill) 34.dp else 32.dp).tvClickable(shape, sink = 0.94f, onClick = onClick).semantics { this.selected = selected }.clip(shape).background(bg)
+            .then(if (pill && !selected) Modifier.border(1.dp, c.onSurface.copy(alpha = 0.14f), shape) else Modifier)
+            .padding(horizontal = if (icon != null && label.isEmpty()) 10.dp else if (pill) 14.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (live) {
+            val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "live")
+            val k by pulse.animateFloat(1f, 0.35f, infiniteRepeatable(tween(700), androidx.compose.animation.core.RepeatMode.Reverse), label = "live")
+            Box(Modifier.size(8.dp).graphicsLayer { alpha = k; scaleX = 0.7f + 0.3f * k; scaleY = 0.7f + 0.3f * k }.clip(CircleShape)
+                .background(if (selected) fg else BrandRed))
+            Spacer(Modifier.width(6.dp))
+        }
         if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = fg)
         if (icon != null && label.isNotEmpty()) Spacer(Modifier.width(6.dp))
         if (label.isNotEmpty()) Text(label, color = fg, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
@@ -458,8 +472,12 @@ fun VideoCard(v: Video, app: AppState, queue: List<Video> = emptyList()) {
     Column(Modifier.fillMaxWidth().padding(horizontal = if (phone && !bleed) 12.dp else 0.dp)
         .warmOnPress(app, v).tvClickable(RoundedCornerShape(if (bleed) 0.dp else 18.dp), onLongClick = { menu.value = true }) { app.watch(v, queue) }.padding(bottom = if (bleed) 20.dp else if (phone) 22.dp else 32.dp)
         .let { m -> if (app.store.settings.value.dimWatched && app.current == Screen.Subs && app.store.lib.state.value.hist.any { it.id == v.id }) m.alpha(0.45f) else m }) {
-        if (!app.store.settings.value.hideThumbs) Thumb(v, app, Modifier.fillMaxWidth(), rounded = if (bleed) 0 else 16)
-        Row(Modifier.padding(top = if (phone) 10.dp else 12.dp, start = if (bleed) 12.dp else 0.dp, end = if (bleed) 4.dp else 0.dp)) {
+        val thumbs = !app.store.settings.value.hideThumbs
+        if (thumbs) Thumb(v, app, Modifier.fillMaxWidth(), rounded = if (bleed) 0 else 16)
+        val glow = thumbs && app.store.settings.value.ambilight && !LocalPlatform.current.tv
+        Box(Modifier.fillMaxWidth()) {
+        if (glow) AmbiGlow(v)
+        Row(Modifier.padding(top = if (phone) 10.dp else 12.dp, start = if (bleed) 12.dp else 0.dp, end = if (bleed) 4.dp else 0.dp, bottom = if (glow) 12.dp else 0.dp)) {
             if (v.channelId.isNotEmpty()) {
                 Avatar(channelAvatar(app, v.channelId, v.avatar), 36,
                     Modifier.notOnTv().clickable { app.go(Screen.Channel(v.channelId, v.author)) })
@@ -473,7 +491,32 @@ fun VideoCard(v: Video, app: AppState, queue: List<Video> = emptyList()) {
             }
             VideoMenu(v, app, openState = menu)
         }
+        }
     }
+}
+
+/** how strongly a card's title area takes the picture's colours (approved on the mockup: 65%) */
+private const val AMBI = 0.65f
+
+/**
+ * Perfect Tube: "Ambilight". Behind a card's title, its picture, tiny, mirrored (the picture's bottom edge
+ * meets the title) and blurred, so the title sits in the video's own colours, as on YouTube's Home. It fades
+ * into the page at the bottom. A weak TV-box GPU gets the tiny picture stretched, soft without the blur.
+ */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.AmbiGlow(v: Video) {
+    val ctx = coil3.compose.LocalPlatformContext.current
+    val weak = LocalPlatform.current.weak
+    val req = remember(v.id) { coil3.request.ImageRequest.Builder(ctx).data(v.thumb).size(32, 18).memoryCacheKey(v.thumb + "#glow").build() }
+    val bg = MaterialTheme.colorScheme.background
+    val dark = bg.luminance() < 0.5f
+    AsyncImage(
+        req, null,
+        Modifier.matchParentSize().graphicsLayer { scaleY = -1f }.let { if (weak) it else it.blur(30.dp) },
+        contentScale = ContentScale.Crop, alignment = Alignment.BottomCenter,
+        alpha = if (dark) AMBI * 0.9f else AMBI * 0.55f,
+    )
+    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to bg.copy(alpha = 0.85f))))
 }
 
 /** Compact row: small thumbnail on the left (related videos, playlists, history). */
@@ -1189,7 +1232,11 @@ fun GlassCard(v: Video, app: AppState, queue: List<Video> = emptyList(), solid: 
             .clip(shape).background(fill).border(1.dp, edge, shape)
             .tvClickable(shape, onLongClick = { menu.value = true }) { app.watch(v, queue) }.padding(if (solid) 8.dp else 6.dp),
     ) {
-        if (!app.store.settings.value.hideThumbs) Thumb(v, app, Modifier.fillMaxWidth(), rounded = if (solid) 18 else 13)
+        val thumbs = !app.store.settings.value.hideThumbs
+        if (thumbs) Thumb(v, app, Modifier.fillMaxWidth(), rounded = if (solid) 18 else 13)
+        val glow = thumbs && app.store.settings.value.ambilight && !LocalPlatform.current.tv
+        Box(Modifier.fillMaxWidth()) {
+        if (glow) AmbiGlow(v)
         Row(Modifier.padding(top = if (solid) 10.dp else 7.dp, start = 2.dp, bottom = if (solid) 4.dp else 0.dp)) {
             if (solid && v.channelId.isNotEmpty()) {
                 Avatar(channelAvatar(app, v.channelId, v.avatar), 34,
@@ -1204,6 +1251,7 @@ fun GlassCard(v: Video, app: AppState, queue: List<Video> = emptyList(), solid: 
                     color = c.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
             VideoMenu(v, app, openState = menu)
+        }
         }
     }
 }

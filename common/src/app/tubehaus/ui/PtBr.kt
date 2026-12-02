@@ -210,11 +210,14 @@ internal val PT_BR by lazy { mapOf(
 
     // Novas telas: Resumo do dia, Favorito, Tema por canal, tela Você
     "Today's digest" to "Resumo do dia",
-    "{n} new · {c} channels" to "{n} novos · {c} canais",
-    "New since yesterday from your favourite channels" to "Novidades desde ontem dos seus canais favoritos",
+    "{n} new videos from {c} favourite channels" to "{n} vídeos novos de {c} canais favoritos",
+    "{n} new videos from the channels you watch most" to "{n} vídeos novos dos canais que você mais assiste",
+    "Watch all" to "Assistir tudo",
+    "1 new" to "1 novo",
+    "{n} new" to "{n} novos",
+    "seen" to "visto",
     "From the channels you watch most. Tap the heart on a channel's page to pick your favourites." to
         "Dos canais que você mais assiste. Toque no coração na página de um canal para escolher seus favoritos.",
-    "Watch all in a row" to "Assistir tudo em sequência",
     "Watch now" to "Assistir agora",
     "Saved" to "Salvo",
     "Favourite" to "Favorito",
@@ -224,6 +227,8 @@ internal val PT_BR by lazy { mapOf(
     "Channel colours" to "Tema por canal",
     "A channel's page takes the colours of its banner" to "O fundo, as barras, o mini player e os menus ficam com as cores do banner do canal",
     "Frosted glass" to "Vidro fosco",
+    "Ambilight" to "Ambilight nos cards",
+    "The title under each video glows in the colours of its picture" to "O título de cada vídeo ganha um brilho com as cores da capa",
     "The bars, the mini player, messages and menus show the page blurred behind them" to
         "As barras, o mini player, os avisos e os menus mostram a página desfocada atrás deles",
     "Switch account" to "Trocar conta",

@@ -37,6 +37,11 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
@@ -338,6 +343,13 @@ private fun Shell(app: AppState) {
     // while scrolling down and come back scrolling up
     val autoHide = app.platform.touch && app.store.settings.state.collectAsState().value.autoHideNav
     var navShown by remember { mutableStateOf(true) }
+    // phones: the top bar and the tabs follow the finger (as Chrome's), and on letting go settle shown or hidden.
+    // They are only moved, never resized, so nothing under them is laid out again while they go (the old
+    // expand/shrink re-laid the whole page every frame, the stutter). 0: shown, 1: hidden
+    val slide = compact && app.platform.touch && !app.platform.tv
+    var hide by remember { mutableFloatStateOf(0f) }
+    var topPx by remember { mutableIntStateOf(0) }
+    val inset = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(LocalDensity.current)
     // the side menu folded away: a small menu button brings it back (in the top bar, or above the video)
     val railCollapsed = !compact && app.store.settings.state.collectAsState().value.railCollapsed
     val unfold = { app.store.settings.update { it.copy(railCollapsed = false) } }
@@ -346,30 +358,52 @@ private fun Shell(app: AppState) {
     // the side menu down the left; the tabs under the top bar start where it ends, not over it
     val railShown = !compact && !(cur is Screen.Watch && app.platform.touch) && !railCollapsed
     val fold = { app.store.settings.update { it.copy(railCollapsed = true) } }
-    val navScroll = remember {
+    // Shorts keeps them in place: its swipes go from video to video, and the page under them would be laid out again each frame
+    val follow = slide && cur !is Screen.Shorts
+    val navScroll = remember(slide, follow) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -6f) navShown = false else if (available.y > 6f) navShown = true
+                if (!follow) { if (!slide) { if (available.y < -6f) navShown = false else if (available.y > 6f) navShown = true } }
+                else hide = (hide - available.y / (if (barPx > 0) barPx else topPx).coerceAtLeast(1)).coerceIn(0f, 1f)
                 return Offset.Zero
+            }
+            // let go halfway: they finish the way they were more than half gone
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (follow && hide > 0f && hide < 1f)
+                    androidx.compose.animation.core.animate(hide, if (hide > 0.5f) 1f else 0f, animationSpec = tween(Motion.SHORT, easing = Motion.out)) { v, _ -> hide = v }
+                return Velocity.Zero
             }
         }
     }
+    LaunchedEffect(autoHide) { if (!autoHide) hide = 0f }
     LaunchedEffect(now) {
         navShown = true
         // Shorts has its own player; a video playing in the background stops
         if (now is Screen.Shorts) app.playback.close()
+        // a new page starts with the bars in sight
+        if (hide > 0f) androidx.compose.animation.core.animate(hide, 0f, animationSpec = tween(Motion.SHORT, easing = Motion.out)) { v, _ -> hide = v }
     }
     CompositionLocalProvider(LocalHaze provides haze) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
-        topBar = { if (showTop) AnimatedVisibility(navShown || !autoHide, enter = expandVertically(), exit = shrinkVertically()) {
-            // with the glass the page passes under it: the bar frosted, a thin line along its foot
-            Box(if (haze != null) Modifier.glass(MaterialTheme.colorScheme.background).glassEdge(top = false) else Modifier) {
+        topBar = { if (showTop) {
+            val bar = @Composable {
                 TopBar(app, if (railCollapsed) unfold else if (deskBar) fold else null, page = cur, depth = if (sheet) app.stack.count { it !is Screen.Watch } else app.stack.size, tabs = !railShown)
             }
+            // a phone: the page runs under it (frosted with the glass, the page's colour without), a thin line along its foot
+            // with the chips under it (Home and its tabs) it takes a wash of the app's colour, the glass pills over it
+            val chips = !railShown && cur.underHome() && cur != Screen.Subs && (if (sheet) app.stack.count { it !is Screen.Watch } else app.stack.size) == 1
+            val wash = accent
+            if (slide) Box(Modifier.clipToBounds().onSizeChanged { topPx = it.height }) {
+                Box(Modifier.offset { IntOffset(0, -(hide * topPx).roundToInt()) }.glass(MaterialTheme.colorScheme.background).glassEdge(top = false)
+                    .then(if (chips) Modifier.background(Brush.verticalGradient(listOf(wash.copy(alpha = 0.34f), wash.copy(alpha = 0.12f)))) else Modifier)) { bar() }
+            }
+            else AnimatedVisibility(navShown || !autoHide, enter = expandVertically(), exit = shrinkVertically()) { bar() }
         } },
         bottomBar = {
-            Column {
+            val barOn = compact && cur !is Screen.Watch && cur !is Screen.NowPlaying
+            // a phone: the mini player goes down with the tabs as far as Android's buttons, the tabs on below the screen
+            Column(if (slide && barOn) Modifier.offset { IntOffset(0, (hide * (barPx - inset).coerceAtLeast(0)).roundToInt()) } else Modifier) {
                 // the mini player rises from the bottom edge and sinks back into it (phones, tablets, TVs;
                 // the desktop has a floating one with the picture, below)
                 AnimatedVisibility(
@@ -379,16 +413,16 @@ private fun Shell(app: AppState) {
                 ) { MiniPlayer(app) }
                 // the sheet's mini player sits here, over this room
                 if (sheet && cur !is Screen.Shorts) Spacer(Modifier.height(66.dp))
-                val barOn = compact && cur !is Screen.Watch && cur !is Screen.NowPlaying
-                Box(Modifier.onSizeChanged { barPx = it.height }) {
-                    if (barOn) androidx.compose.animation.AnimatedVisibility(navShown || !autoHide, enter = expandVertically(), exit = shrinkVertically()) {
+                Box(Modifier.onSizeChanged { barPx = it.height }.then(if (slide) Modifier.offset { IntOffset(0, (hide * inset).roundToInt()) } else Modifier)) {
+                    if (barOn && slide) PhoneBar(app, root)
+                    else if (barOn) androidx.compose.animation.AnimatedVisibility(navShown || !autoHide, enter = expandVertically(), exit = shrinkVertically()) {
                         PhoneBar(app, root)
                     }
                 }
                 // no tab bar under it (scrolled away, or a tablet's side menu): the mini player and the page stop above
                 // Android's three buttons instead of under them (a swipe bar is thin, the buttons aren't). The video
                 // and Now playing pages keep clear of them by themselves
-                if (!(barOn && (navShown || !autoHide)) && cur !is Screen.Watch && cur !is Screen.NowPlaying)
+                if (!(barOn && (slide || navShown || !autoHide)) && cur !is Screen.Watch && cur !is Screen.NowPlaying)
                     Spacer(Modifier.windowInsetsBottomHeight(androidx.compose.foundation.layout.WindowInsets.navigationBars))
             }
         },
@@ -415,10 +449,18 @@ private fun Shell(app: AppState) {
         // (BarRoom), any other page keeps it around it as before
         val ld = androidx.compose.ui.platform.LocalLayoutDirection.current
         SideEffect { room.top = pad.calculateTopPadding(); room.bottom = pad.calculateBottomPadding() }
-        val pagePad = if (haze != null && room.claimed)
-            PaddingValues(start = pad.calculateStartPadding(ld), end = pad.calculateEndPadding(ld)) else pad
-        CompositionLocalProvider(LocalBarRoom provides if (haze != null) room else null) {
-        Row(Modifier.fillMaxSize().let { if (haze != null) it.hazeSource(haze) else it }.padding(pagePad).let { if (autoHide) it.nestedScroll(navScroll) else it }) {
+        // a phone: the page always runs under the bars (BarRoom), with the glass or without. A page whose list
+        // doesn't fill it keeps the room the bars show at the moment, so it gets back what they leave
+        val pageRoom = if (!slide) Modifier.padding(pad)
+            else if (room.claimed) Modifier.padding(start = pad.calculateStartPadding(ld), end = pad.calculateEndPadding(ld))
+            else Modifier.padding(start = pad.calculateStartPadding(ld), end = pad.calculateEndPadding(ld)).layout { m, c ->
+                val t = (pad.calculateTopPadding().roundToPx() - hide * topPx).roundToInt().coerceAtLeast(0)
+                val b = (pad.calculateBottomPadding().roundToPx() - hide * (barPx - inset).coerceAtLeast(0)).roundToInt().coerceAtLeast(0)
+                val p = m.measure(c.copy(minHeight = (c.minHeight - t - b).coerceAtLeast(0), maxHeight = (c.maxHeight - t - b).coerceAtLeast(0)))
+                layout(p.width, p.height + t + b) { p.place(0, t) }
+            }
+        CompositionLocalProvider(LocalBarRoom provides if (slide) room else null) {
+        Row(Modifier.fillMaxSize().let { if (haze != null) it.hazeSource(haze) else it }.then(pageRoom).let { if (autoHide) it.nestedScroll(navScroll) else it }) {
             // tablets: the side rail steps aside while watching, so the video gets the room
             if (railShown) AnimatedVisibility(navShown || !autoHide, enter = expandHorizontally(), exit = shrinkHorizontally()) {
                 NavigationRail(
@@ -571,7 +613,7 @@ private fun Shell(app: AppState) {
         }
         }
     }
-    if (sheet && cur !is Screen.Shorts) WatchSheet(app, expanded = now is Screen.Watch, barPx = barPx)
+    if (sheet && cur !is Screen.Shorts) WatchSheet(app, expanded = now is Screen.Watch, barPx = { if (slide) (barPx - hide * (barPx - inset).coerceAtLeast(0)).roundToInt() else barPx })
     }
     }
 }
