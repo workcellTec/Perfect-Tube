@@ -184,4 +184,10 @@ internal val PT_BR by lazy { mapOf(
     "Saved for offline: {t}" to "Salvo para assistir offline: {t}",
     "Quick picks" to "Seleções rápidas",
     "The TubeHaus name and house at the top" to "O nome e o logo do TubeHaus no topo",
+
+    // Configurações: redesenho
+    "Watching" to "Assistir",
+    "Content" to "Conteúdo",
+    "Account & data" to "Conta e dados",
+    "More settings" to "Mais configurações",
 ) }
