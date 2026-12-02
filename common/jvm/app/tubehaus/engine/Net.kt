@@ -96,73 +96,29 @@ object Net {
     }.socketFactory
 
     /*
-     * Perfect Tube: IPv4 ou IPv6 até o YouTube. O bloqueio "Sign in to confirm you're not a bot" é do endereço, e numa
-     * casa os dois costumam ter fama diferente (o IPv4 da operadora é dividido com muitos vizinhos, o IPv6 é só da
-     * casa). Quando todos os clientes pedem login, [flipFamily] passa o YouTube para o outro tipo por umas horas.
-     * Os links de vídeo valem só para o endereço que os pediu, por isso a preferência vale para o googlevideo também,
-     * e o player (ExoPlayer) usa este mesmo cliente. A ordem muda, nada é tirado: sem rota no tipo preferido, o
-     * OkHttp segue para o outro.
+     * Perfect Tube: o tipo de endereço (IPv4/IPv6) da última conexão ao YouTube, só para o Diagnóstico do player.
+     * O app não escolhe o tipo: os links de vídeo valem só para o endereço que os pediu, e forçar um tipo deixava
+     * o pedido do vídeo num e o download no outro (HTTP 403 no googlevideo, o vídeo só girando).
      */
-    private const val FAMILY_HOLD_MS = 6 * 3600_000L
-    @Volatile private var prefer = 0
-    @Volatile private var preferUntil = 0L
-    /** o tipo de endereço da última conexão ao YouTube: 4, 6, ou 0 antes da primeira */
     @Volatile private var lastFamily = 0
 
     private fun youtube(host: String) = host == "youtube.com" || host.endsWith(".youtube.com") ||
         host.endsWith(".googlevideo.com") || host == "youtubei.googleapis.com"
 
-    private fun family(a: java.net.InetAddress) = if (a is java.net.Inet6Address) 6 else 4
+    /** "IPv4" ou "IPv6" da última conexão ao YouTube; "" antes da primeira */
+    fun familyLabel(): String = lastFamily.takeIf { it != 0 }?.let { "IPv$it" } ?: ""
 
-    private val dns = object : okhttp3.Dns {
-        override fun lookup(hostname: String): List<java.net.InetAddress> {
-            val all = okhttp3.Dns.SYSTEM.lookup(hostname)
-            val p = prefer
-            if (p == 0 || !youtube(hostname)) return all
-            if (System.currentTimeMillis() > preferUntil) { prefer = 0; return all }
-            val (first, rest) = all.partition { family(it) == p }
-            return first + rest
-        }
-    }
-
-    /** "IPv4" ou "IPv6" da última conexão, com o tipo pedido depois de uma troca; "" antes da primeira conexão */
-    fun familyLabel(): String {
-        val last = lastFamily
-        if (last == 0) return ""
-        val p = prefer.takeIf { it != 0 && System.currentTimeMillis() < preferUntil } ?: return "IPv$last"
-        return if (p == last) "IPv$last (trocado)" else "IPv$last (pedido IPv$p, sem rota)"
-    }
-
-    /** passa o YouTube para o outro tipo de endereço; false quando esta rede só tem um */
-    suspend fun flipFamily(): Boolean = withContext(Dispatchers.IO) {
-        val now = lastFamily.takeIf { it != 0 } ?: return@withContext false
-        val other = if (now == 6) 4 else 6
-        val has = runCatching { okhttp3.Dns.SYSTEM.lookup("www.youtube.com").any { family(it) == other } }.getOrDefault(false)
-        if (!has) return@withContext false
-        prefer = other
-        preferUntil = System.currentTimeMillis() + FAMILY_HOLD_MS
-        // as conexões abertas no tipo antigo seriam reusadas
-        runCatching { client.connectionPool.evictAll() }
-        PlayerLog.note("trocando para IPv$other")
-        true
-    }
-
-    /** a rede mudou: a escolha valia para a anterior */
-    fun resetFamily() {
-        prefer = 0
-        preferUntil = 0L
-        lastFamily = 0
-    }
+    /** a rede mudou */
+    fun resetFamily() { lastFamily = 0 }
 
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .sslSocketFactory(sslSocketFactory, trustManager)
-        .dns(dns)
         .eventListener(object : okhttp3.EventListener() {
             override fun connectionAcquired(call: okhttp3.Call, connection: okhttp3.Connection) {
-                if (youtube(call.request().url.host)) lastFamily = family(connection.socket().inetAddress)
+                if (youtube(call.request().url.host)) lastFamily = if (connection.socket().inetAddress is java.net.Inet6Address) 6 else 4
             }
         })
         // the connected TubeHaus server's login, on requests to the server only (its streams, captions)
