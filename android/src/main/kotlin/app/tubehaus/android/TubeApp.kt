@@ -25,6 +25,10 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import app.tubehaus.engine.BotWall
+import app.tubehaus.engine.PlayerLog
 import android.net.Uri
 import android.provider.Settings
 import android.view.WindowManager
@@ -79,9 +83,41 @@ class AndroidPlatform(private val app: Application) : Platform {
             else -> JsSabr(load, cache)
         }
         YouTube.prewarm(4_000)
+        watchNetwork()
         Sabr.only = runCatching {
             app.packageManager.getApplicationInfo(app.packageName, PackageManager.GET_META_DATA).metaData?.get("tubehaus.sabrOnly")?.toString() == "true"
         }.getOrDefault(false)
+    }
+
+    /**
+     * Perfect Tube: o diagnóstico do player diz em que rede cada tentativa foi. E trocar de rede (Wi-Fi ↔ dados) é
+     * outro endereço para o YouTube: a pausa anti-bloqueio e a escolha IPv4/IPv6 da rede anterior deixam de valer.
+     */
+    private fun watchNetwork() {
+        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        PlayerLog.network = {
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            when {
+                caps == null -> "sem rede"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "dados móveis"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "cabo"
+                else -> "outra rede"
+            }
+        }
+        runCatching {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                @Volatile private var current: Network? = null
+                override fun onAvailable(network: Network) {
+                    if (current != null && current != network) {
+                        BotWall.reset()
+                        Net.resetFamily()
+                    }
+                    current = network
+                }
+            })
+        }
     }
 
     /** the certificate this copy is signed with is the release key's (its SHA-256, as apksigner prints it) */

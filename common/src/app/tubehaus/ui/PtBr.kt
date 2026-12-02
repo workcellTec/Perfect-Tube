@@ -190,7 +190,16 @@ internal val PT_BR by lazy { mapOf(
     "Content" to "Conteúdo",
     "Account & data" to "Conta e dados",
     "More settings" to "Mais configurações",
+    // Configurações: Player, bloqueio do YouTube ("Sign in to confirm you're not a bot")
+    "Use my Google account when YouTube blocks" to "Usar minha conta Google quando o YouTube bloquear",
+    "Only when every other way is asked to sign in on this network. It usually works, but it is traffic from an unofficial app on your account: YouTube may warn, limit or suspend it. Off is safer." to
+        "Só quando todos os outros jeitos pedirem login nesta rede. Costuma funcionar, mas é tráfego de um app não oficial na sua conta: o YouTube pode avisar, limitar ou suspender a conta. Desligado é mais seguro.",
+    "Connect a Google account first." to "Conecte uma conta Google antes.",
+    "Player diagnostics" to "Diagnóstico do player",
+    "Each try to load a video: the way, YouTube's answer, the network and IPv4 or IPv6" to "Cada tentativa de abrir um vídeo: o jeito usado, a resposta do YouTube, a rede e se foi IPv4 ou IPv6",
+    "Nothing yet: play a video and come back." to "Nada ainda: abra um vídeo e volte aqui.",
+
     // Textos em constantes (o pt-br-faltando.py só acha literais dentro de tr())
-    BOT_CHECK to "O YouTube está pedindo login nesta rede, o que costuma acontecer com VPN e data centers. Tente de novo sem VPN ou em outra rede.",
+    BOT_CHECK to "O YouTube está pedindo login nesta rede. O app já tentou pelo outro tipo de endereço (IPv4/IPv6) e vai segurar as pré-cargas por alguns minutos para o bloqueio passar. Tente de novo daqui a pouco, use outra rede ou ligue \"Usar minha conta Google quando o YouTube bloquear\" em Configurações → Player.",
     KIDS_TIME_UP to "Por hoje é só: o tempo de vídeo do modo infantil acabou.",
 ) }

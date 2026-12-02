@@ -3,6 +3,7 @@ package app.tubehaus.ui
 import app.tubehaus.account.AccountText
 import app.tubehaus.engine.FORK_URL
 import app.tubehaus.engine.Net
+import app.tubehaus.engine.PlayerLog
 import app.tubehaus.data.Store
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -556,6 +557,17 @@ private fun SettingsRows(
             Toggle(tr("Read further ahead"), tr("About 20 minutes of the video instead of 5, for fewer stops on a fast connection. Uses more memory") +
                 if (android) " " + tr("(from the next start)") else "", s.longBuffer) { b -> set { it.copy(longBuffer = b) } }
         }
+        // Perfect Tube: quando o YouTube pede login nesta rede ("Sign in to confirm you're not a bot")
+        r.row("player", tr("Use my Google account when YouTube blocks") + " bot login conta account bloqueio") {
+            val signedIn = app.account.view.collectAsState().value.signedIn
+            Toggle(tr("Use my Google account when YouTube blocks"),
+                tr("Only when every other way is asked to sign in on this network. It usually works, but it is traffic from an unofficial app on your account: YouTube may warn, limit or suspend it. Off is safer.") +
+                    if (signedIn) "" else " " + tr("Connect a Google account first."),
+                s.playerAccount) { b -> set { it.copy(playerAccount = b) } }
+        }
+        r.row("player", tr("Player diagnostics") + " log diagnóstico bot bloqueio ipv6") {
+            SItem(tr("Player diagnostics"), tr("Each try to load a video: the way, YouTube's answer, the network and IPv4 or IPv6")) { dialog = "playerlog" }
+        }
         if (app.platform.player.memoryLimit) r.row("player", tr("Memory for the video (MB)") + " memory buffer ram") {
             // an exact number of MB (#87); 0 = automatic
             var text by remember { mutableStateOf(if (s.bufferMb > 0) s.bufferMb.toString() else "0") }
@@ -866,6 +878,27 @@ private fun SettingsRows(
             confirmButton = { TextButton(onClick = { app.store.clearHistory(); dialog = null }) { Text(tr("Clear")) } },
             dismissButton = { TextButton(onClick = { dialog = null }) { Text(tr("Cancel")) } },
         )
+        "playerlog" -> {
+            var log by remember { mutableStateOf(PlayerLog.text()) }
+            AlertDialog(
+                onDismissRequest = { dialog = null },
+                title = { Text(tr("Player diagnostics")) },
+                text = {
+                    Text(log.ifEmpty { tr("Nothing yet: play a video and come back.") },
+                        Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                        style = MaterialTheme.typography.bodySmall)
+                },
+                confirmButton = {
+                    TextButton(onClick = { app.platform.share("Perfect Tube: " + tr("Player diagnostics"), "$APP_NAME $VERSION\n" + log) }, enabled = log.isNotEmpty()) { Text(tr("Share")) }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = { PlayerLog.clear(); log = "" }) { Text(tr("Clear")) }
+                        TextButton(onClick = { dialog = null }) { Text(tr("Close")) }
+                    }
+                },
+            )
+        }
     }
 }
 
