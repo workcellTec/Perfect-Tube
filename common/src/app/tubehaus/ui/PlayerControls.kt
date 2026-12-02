@@ -1238,62 +1238,60 @@ internal fun ColumnScope.SettingsPages(app: AppState, pageState: androidx.compos
     val own = remember { mutableStateOf("") }
     var page by (pageState ?: own)
     when (page) {
-        "" -> {
+        // a phone or tablet (as YouTube's app): the few used most, the rest a tap further under More settings;
+        // a computer's menu and a TV: everything on one page, under its headings
+        "", "more" -> {
             val pb = app.playback
-            val codec = app.store.settings.state.collectAsState().value.codec
+            val ss by app.store.settings.state.collectAsState()
+            val codec = ss.codec
             val families = pb.stream?.video?.map { it.codecFamily }?.distinct().orEmpty()
-            SheetHeader(tr("Video"))
-            SheetGroup(app) {
-            SheetRow(Sym.HighQuality.outline, tr("Quality"), (if (st.height > 0) "${st.height}p" else tr("Auto")) + codecName(codec).let { if (it.isEmpty()) "" else " · $it" }) { page = "q" }
-            if (families.size > 1) SheetRow(Sym.Tune.outline, tr("Video codec"), codecName(codec).ifEmpty { tr("Auto") }) { page = "k" }
-            if (YouTube.methods.isNotEmpty()) {
-                SheetRow(Sym.Tune.outline, tr("Playback method"), methodName(app.store.settings.state.collectAsState().value.playMethod) +
-                    (pb.stream?.client?.let { c -> if (app.store.settings.value.playMethod.isEmpty() && c.isNotEmpty()) " · " + methodName(c) else "" } ?: "")) { page = "m" }
+            val short = app.platform.touch && !app.platform.tv
+            fun shown(main: Boolean) = !short || (page == "") == main
+            if (!short) SheetHeader(tr("Video"))
+            if (shown(true)) SheetRow(Sym.HighQuality.outline, tr("Quality"), (if (st.height > 0) "${st.height}p" else tr("Auto")) + codecName(codec).let { if (it.isEmpty()) "" else " · $it" }) { page = "q" }
+            if (shown(false) && families.size > 1) SheetRow(Sym.Tune.outline, tr("Video codec"), codecName(codec).ifEmpty { tr("Auto") }) { page = "k" }
+            if (shown(false) && YouTube.methods.isNotEmpty()) {
+                SheetRow(Sym.Tune.outline, tr("Playback method"), methodName(ss.playMethod) +
+                    (pb.stream?.client?.let { c -> if (ss.playMethod.isEmpty() && c.isNotEmpty()) " · " + methodName(c) else "" } ?: "")) { page = "m" }
             }
-            if (st.audioTracks.size > 1) {
+            if (shown(true) && st.audioTracks.size > 1) {
                 SheetRow(Sym.VolumeUp.outline, tr("Audio track"), st.audioTracks.firstOrNull { it.first == st.audioTrack }?.second ?: "") { page = "a" }
             }
-            if (app.platform.name == "android") {
-                val ambient = app.store.settings.state.collectAsState().value.ambient
-                SheetRow(Sym.BrightnessMedium.outline, tr("Ambient mode"), tr(if (ambient) "On" else "Off")) {
-                    app.store.settings.update { it.copy(ambient = !ambient) }
+            if (shown(false) && app.platform.name == "android") {
+                SheetRow(Sym.BrightnessMedium.outline, tr("Ambient mode"), tr(if (ss.ambient) "On" else "Off")) {
+                    app.store.settings.update { it.copy(ambient = !ss.ambient) }
                 }
             }
             if (!app.playback.stream?.captions.isNullOrEmpty()) {
-                SheetRow(Sym.ClosedCaption.fill, tr("Captions"), st.captions?.let { c -> st.captionsTranslated?.let { l -> tr("Auto-translate") + " (" + langName(l) + ")" } ?: c.name } ?: tr("Off")) { page = "c" }
-                if (!pb.music && !app.platform.tv) SheetRow(Sym.Transcript.outline, tr("Transcript"), "") { pb.transcriptAsked = true; dismiss() }
+                if (shown(true)) SheetRow(Sym.ClosedCaption.fill, tr("Captions"), st.captions?.let { c -> st.captionsTranslated?.let { l -> tr("Auto-translate") + " (" + langName(l) + ")" } ?: c.name } ?: tr("Off")) { page = "c" }
+                if (shown(false) && !pb.music && !app.platform.tv) SheetRow(Sym.Transcript.outline, tr("Transcript"), "") { pb.transcriptAsked = true; dismiss() }
             }
-            }
-            SheetHeader(tr("Playback"))
-            SheetGroup(app) {
-            SheetRow(Sym.Speed.outline, tr("Speed"), if (st.speed == 1f) tr("Normal") else "${st.speed}x") { page = "s" }
-            if (app.fullscreen && !pb.music) SheetRow(Sym.Fullscreen.outline, tr("Fill screen"), tr(if (pb.fillScreen) "On" else "Off")) { pb.fillScreen = !pb.fillScreen; dismiss() }
-            if (app.fullscreen && app.platform.touch) SheetRow(Sym.Lock.outline, tr("Lock screen"), "") { pb.locked = true; dismiss(); app.toast(tr("Screen locked")) }
-            SheetRow(Sym.Replay.outline, tr("Loop video"), tr(if (pb.loop) "On" else "Off")) { pb.loopVideo(!pb.loop); dismiss() }
-            SheetRow(Sym.SwapVert.outline, tr("A-B repeat"), when {
+            if (!short) SheetHeader(tr("Playback"))
+            if (shown(true)) SheetRow(Sym.Speed.outline, tr("Speed"), if (st.speed == 1f) tr("Normal") else "${st.speed}x") { page = "s" }
+            if (shown(false) && app.fullscreen && !pb.music) SheetRow(Sym.Fullscreen.outline, tr("Fill screen"), tr(if (pb.fillScreen) "On" else "Off")) { pb.fillScreen = !pb.fillScreen; dismiss() }
+            if (shown(true) && app.fullscreen && app.platform.touch) SheetRow(Sym.Lock.outline, tr("Lock screen"), "") { pb.locked = true; dismiss(); app.toast(tr("Screen locked")) }
+            if (shown(false)) SheetRow(Sym.Replay.outline, tr("Loop video"), tr(if (pb.loop) "On" else "Off")) { pb.loopVideo(!pb.loop); dismiss() }
+            if (shown(false)) SheetRow(Sym.SwapVert.outline, tr("A-B repeat"), when {
                 pb.abB > 0 -> durationMs(pb.abA) + "–" + durationMs(pb.abB)
                 pb.abA >= 0 -> "A " + durationMs(pb.abA)
                 else -> tr("Off")
             }) { pb.abStep(); dismiss() }
-            SheetRow(Sym.WatchLater.outline, tr("Sleep timer"), when {
+            if (shown(true)) SheetRow(Sym.WatchLater.outline, tr("Sleep timer"), when {
                 pb.sleepAt == Playback.END -> tr("End of video")
                 pb.sleepAt == Playback.CHAPTER -> tr("End of chapter")
                 pb.sleepAt > 0 -> tr("{n} min left").replace("{n}", "${((pb.sleepAt - Sys.nowMs()) / 60_000 + 1)}")
                 else -> tr("Off")
             }) { page = "t" }
-            if (player.canSound) {
-                val ss = app.store.settings.state.collectAsState().value
+            if (shown(false) && player.canSound) {
                 SheetRow(Sym.Tune.outline, tr("Sound & equalizer"), when {
                     ss.eqOn && (pb.music || ss.soundVideo) -> tr(presetName(presetOf(eqGains(ss))))
                     ss.soundNorm -> tr("Loudness matching")
                     else -> tr("Off")
                 }) { pb.soundOpen = true; dismiss() }
             }
-            }
-            SheetHeader(tr("More"))
-            SheetGroup(app) {
-            SheetRow(Sym.Bolt.outline, tr("Stats for nerds"), "") { page = "n" }
-            }
+            if (!short) SheetHeader(tr("More"))
+            if (shown(false)) SheetRow(Sym.Bolt.outline, tr("Stats for nerds"), "") { page = "n" }
+            if (short && page == "") SheetRow(Sym.Menu.outline, tr("More settings"), "") { page = "more" }
             Spacer(Modifier.height(8.dp))
         }
         "k" -> {
@@ -1413,19 +1411,8 @@ private fun setCodec(app: AppState, c: String) {
 /** a small heading in the accent colour between the groups of the sheet */
 @Composable
 private fun SheetHeader(t: String) {
-    if (LocalSegmented.current || LocalCompact.current) SectionLabel(t, Modifier.padding(start = 0.dp))
+    if (LocalCompact.current) SectionLabel(t, Modifier.padding(start = 0.dp))
     else Text(t, Modifier.padding(start = 20.dp, top = 10.dp, bottom = 2.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-/** rows in a group: on a touch screen, segmented pieces; the desktop's menu and a TV keep plain rows */
-private val LocalSegmented = androidx.compose.runtime.compositionLocalOf { false }
-
-@Composable
-private fun SheetGroup(app: AppState, content: @Composable () -> Unit) {
-    if (!app.platform.touch || app.platform.tv) { content(); return }
-    Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalSegmented provides true) { content() }
-    }
 }
 
 /** a row of the settings sheet; with a remote or keyboard the focused one turns solid, so you can see where you are */
@@ -1434,11 +1421,10 @@ private fun SheetLine(onClick: () -> Unit, content: @Composable androidx.compose
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val cs = MaterialTheme.colorScheme
-    val seg = LocalSegmented.current
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides if (focused) cs.surface else androidx.compose.material3.LocalContentColor.current) {
         Row(
-            Modifier.fillMaxWidth().then(if (seg) Modifier.clip(RoundedCornerShape(6.dp)) else Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)))
-                .background(if (focused) cs.onSurface else if (seg) cs.surfaceContainerHigh else Color.Transparent)
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (focused) cs.onSurface else Color.Transparent)
                 .clickable(src, androidx.compose.foundation.LocalIndication.current, onClick = onClick)
                 .padding(horizontal = 12.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1449,7 +1435,7 @@ private fun SheetLine(onClick: () -> Unit, content: @Composable androidx.compose
 @Composable
 private fun SheetRow(icon: ImageVector, label: String, value: String, onClick: () -> Unit) {
     SheetLine(onClick) { focused ->
-        Icon(icon, null, tint = if (LocalSegmented.current && !focused) accent else androidx.compose.material3.LocalContentColor.current)
+        Icon(icon, null)
         Text(label, Modifier.weight(1f).padding(start = 20.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false)
         // the value stays on one line and gives way first (a long audio track name squeezed the label, #70)
         Text(value, Modifier.padding(start = 12.dp).widthIn(max = 170.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,

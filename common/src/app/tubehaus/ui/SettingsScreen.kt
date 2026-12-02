@@ -56,6 +56,7 @@ import kotlin.math.abs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,7 +72,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
@@ -81,9 +81,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,22 +96,22 @@ val UNDER_PARTS = listOf(
 
 const val VERSION = "2.5.0"
 
-/** Settings' categories, as cards on its first page: key, icon, title, what is inside */
-private class Cat(val key: String, val icon: Symbol, val title: String, val sub: String)
+/** Settings' categories, as cards on its first page: key, icon, title, what is inside, the group a phone lists it under */
+private class Cat(val key: String, val icon: Symbol, val title: String, val sub: String, val group: String)
 
 private fun cats(app: AppState) = listOfNotNull(
-    Cat("display", Sym.Palette, "Display & theme", "Theme, text size, tabs"),
-    Cat("language", Sym.Language, "Language & region", "The app's language, the region of videos"),
-    Cat("player", Sym.PlayCircle, "Player & playback", "Speed, autoplay, captions, background play"),
-    Cat("quality", Sym.HighQuality, "Quality", "Resolution, mobile data, video codec"),
-    Cat("music", Sym.Music, "Music", "Sound only, lyrics"),
-    Cat("focus", Sym.Feed, "Feeds & focus", "Home, Shorts, thumbnails, what's under the video"),
-    Cat("integrations", Sym.Extension, "Integrations", "SponsorBlock, DeArrow, dislikes"),
-    Cat("wellbeing", Sym.Wellbeing, "Wellbeing", "Watch time and break reminders"),
-    Cat("data", Sym.Database, "Your data", "History, import and export, TubeHaus server"),
+    Cat("display", Sym.Palette, "Display & theme", "Theme, text size, tabs", "General"),
+    Cat("language", Sym.Language, "Language & region", "The app's language, the region of videos", "General"),
+    Cat("player", Sym.PlayCircle, "Player & playback", "Speed, autoplay, captions, background play", "Watching"),
+    Cat("quality", Sym.HighQuality, "Quality", "Resolution, mobile data, video codec", "Watching"),
+    Cat("music", Sym.Music, "Music", "Sound only, lyrics", "Watching"),
+    Cat("focus", Sym.Feed, "Feeds & focus", "Home, Shorts, thumbnails, what's under the video", "Content"),
+    Cat("integrations", Sym.Extension, "Integrations", "SponsorBlock, DeArrow, dislikes", "Content"),
+    Cat("wellbeing", Sym.Wellbeing, "Wellbeing", "Watch time and break reminders", "Content"),
+    Cat("data", Sym.Database, "Your data", "History, import and export, TubeHaus server", "Account & data"),
     // the computer's own: only where TubeHaus has a tray icon (Windows)
-    if (app.platform.hasTray) Cat("system", Sym.Tune, "System", if (app.platform.canAutostart) "Start with Windows, the tray, new video notifications" else "The tray, new video notifications") else null,
-    Cat("about", Sym.Info, "About", "Version, updates, source code"),
+    if (app.platform.hasTray) Cat("system", Sym.Tune, "System", if (app.platform.canAutostart) "Start with Windows, the tray, new video notifications" else "The tray, new video notifications", "Account & data") else null,
+    Cat("about", Sym.Info, "About", "Version, updates, source code", "Account & data"),
 )
 
 fun catTitleOf(key: String) = catTitle(key)
@@ -183,14 +180,20 @@ fun SettingsPageScreen(app: AppState, key: String) {
 }
 
 /**
- * The web app 1.0's settings: wide screens have the title, the search box and the categories on the
- * left and the cards on the right; phones and narrow windows have the title and the search box on
- * top, then the categories as pills that stay at the top while the cards scroll under them. The
- * category the list is at is lit; a tap scrolls to its card. [start]: the category to open at.
+ * Settings off a TV. Wide screens (the web app 1.0's): the title, the search box and the categories
+ * on the left and every card on the right, the category the list is at lit, a tap scrolling to its
+ * card. Phones and narrow windows ([PhoneSettings]): the categories in groups, each opening a page.
+ * [start]: the category to open at.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun SettingsHome(app: AppState, start: String?) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        if (!LocalCompact.current && maxWidth >= 860.dp) WideSettings(app, start) else PhoneSettings(app, start)
+    }
+}
+
+@Composable
+private fun WideSettings(app: AppState, start: String?) {
     var q by remember { mutableStateOf("") }
     val list = rememberLazyListState()
     // where each category's card starts in the list (filled while the list is built)
@@ -198,83 +201,110 @@ private fun SettingsHome(app: AppState, start: String?) {
     var jump by remember { mutableStateOf(start) }
     val all = remember { cats(app) }
     val scope = rememberCoroutineScope()
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val wide = !LocalCompact.current && maxWidth >= 860.dp
-        val top = if (wide) 0 else 3
-        // the pills cover the top of the list on a phone
-        val navPx = with(LocalDensity.current) { (if (wide) 0.dp else 52.dp).roundToPx() }
-        val at by remember(wide) {
-            derivedStateOf {
-                val here = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index >= top && it.offset + it.size > navPx + 1 }?.index ?: 0
-                all.lastOrNull { (starts[it.key] ?: Int.MAX_VALUE) <= here }?.key ?: all.first().key
+    val at by remember {
+        derivedStateOf {
+            val here = list.layoutInfo.visibleItemsInfo.firstOrNull { it.offset + it.size > 1 }?.index ?: 0
+            all.lastOrNull { (starts[it.key] ?: Int.MAX_VALUE) <= here }?.key ?: all.first().key
+        }
+    }
+    val go: (String) -> Unit = { k ->
+        if (q.isNotEmpty()) { q = ""; jump = k }
+        else starts[k]?.let { i -> scope.launch { list.animateScrollToItem(i) } }
+    }
+    LaunchedEffect(jump, q) {
+        val k = jump ?: return@LaunchedEffect
+        if (q.isNotEmpty()) return@LaunchedEffect
+        withFrameNanos { }
+        starts[k]?.let { list.scrollToItem(it) }
+        jump = null
+    }
+    Row(Modifier.widthIn(max = 1080.dp).fillMaxSize().padding(horizontal = 24.dp)) {
+        Column(Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 24.dp)) {
+            Text(tr("Settings"), fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp,
+                modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 14.dp))
+            SearchField(q, { q = it }, tr("Search settings..."), Modifier.padding(bottom = 12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (k in all) NavButton(k, k.key == at && q.isEmpty()) { go(k.key) }
             }
         }
-        val go: (String) -> Unit = { k ->
-            if (q.isNotEmpty()) { q = ""; jump = k }
-            else starts[k]?.let { i -> scope.launch { list.animateScrollToItem(i, -navPx) } }
-        }
-        LaunchedEffect(jump, q) {
-            val k = jump ?: return@LaunchedEffect
-            if (q.isNotEmpty()) return@LaunchedEffect
-            withFrameNanos { }
-            starts[k]?.let { list.scrollToItem(it, -navPx) }
-            jump = null
-        }
-        if (wide) Row(Modifier.widthIn(max = 1080.dp).fillMaxSize().padding(horizontal = 24.dp)) {
-            Column(Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 24.dp)) {
-                Text(tr("Settings"), fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp,
-                    modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 14.dp))
-                SearchField(q, { q = it }, tr("Search settings..."), Modifier.padding(bottom = 12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for (k in all) NavButton(k, k.key == at && q.isEmpty(), pill = false) { go(k.key) }
+        Spacer(Modifier.width(16.dp))
+        SettingsRows(app, null, q.trim(), list, starts, Modifier.weight(1f).fillMaxHeight())
+    }
+}
+
+/**
+ * A phone's settings, as Android's own: the first page lists the categories in a few groups, each a
+ * row that opens a page of its own with only its settings; the search box over them looks in every setting.
+ * [start]: the category's page, null for the first page.
+ */
+@Composable
+private fun PhoneSettings(app: AppState, start: String?) {
+    val title: @Composable (String) -> Unit = { t ->
+        Text(t, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
+    }
+    val page = Modifier.widthIn(max = 760.dp).fillMaxSize()
+    if (start != null) {
+        SettingsRows(app, start, "", modifier = page) { item("title") { title(catTitle(start)) } }
+        return
+    }
+    var q by remember { mutableStateOf("") }
+    val search: LazyListScope.() -> Unit = {
+        item("title") { title(tr("Settings")) }
+        item("search") { SearchField(q, { q = it }, tr("Search settings..."), Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
+    }
+    if (q.isNotBlank()) { SettingsRows(app, null, q.trim(), modifier = page, head = search); return }
+    val today = app.store.stats.state.collectAsState().value.days[Sys.today()]
+    val groups = remember { cats(app).groupBy { it.group } }
+    LazyColumn(page, contentPadding = PaddingValues(bottom = 24.dp)) {
+        search()
+        for ((g, list) in groups) {
+            item("g-$g") { SectionLabel(tr(g)) }
+            items(list.size, key = { list[it].key }) { i ->
+                val c = list[i]
+                val sub = if (c.key == "wellbeing" && today != null && today.video + today.music >= 60)
+                    tr("Today: {t}").replace("{t}", minutesText((today.video + today.music) / 60)) else tr(c.sub)
+                Segment(i == 0, i == list.lastIndex, Modifier.padding(horizontal = 12.dp)) {
+                    CatRow(c.icon, tr(c.title), sub) { app.go(Screen.SettingsPage(c.key)) }
                 }
-            }
-            Spacer(Modifier.width(16.dp))
-            SettingsRows(app, null, q.trim(), list, starts, Modifier.weight(1f).fillMaxHeight())
-        } else Box(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
-            SettingsRows(app, null, q.trim(), list, starts, Modifier.fillMaxSize(), top = top) {
-                item("title") {
-                    Text(tr("Settings"), fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
-                }
-                item("search") { SearchField(q, { q = it }, tr("Search settings..."), Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
-                stickyHeader("nav") { NavPills(all, if (q.isEmpty()) at else "", go) }
             }
         }
     }
 }
 
-/** the categories as pills in a row that scrolls sideways, the lit one kept in view */
+/** a category on a phone's first page of settings: its icon in a circle, its name, what is inside */
 @Composable
-private fun NavPills(all: List<Cat>, at: String, go: (String) -> Unit) {
-    val row = rememberScrollState()
-    val xs = remember { HashMap<String, Int>() }
-    LaunchedEffect(at) { xs[at]?.let { row.animateScrollTo((it - 48).coerceAtLeast(0)) } }
-    Row(
-        Modifier.fillMaxWidth().height(52.dp).background(MaterialTheme.colorScheme.background).horizontalScroll(row).padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        for (k in all) Box(Modifier.onPlaced { xs[k.key] = it.positionInParent().x.toInt() }) {
-            NavButton(k, k.key == at, pill = true) { go(k.key) }
-        }
-    }
-}
-
-/** one category in the menu: on the left of a wide screen a full-width row, on a phone a pill */
-@Composable
-private fun NavButton(k: Cat, on: Boolean, pill: Boolean, onClick: () -> Unit) {
+private fun CatRow(icon: Symbol, title: String, sub: String, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(if (pill) 18.dp else 12.dp)
-    val bg by animateColorAsState(if (on) accentSoft else if (pill) c.surfaceContainer else Color.Transparent, tween(Motion.SHORT))
     Row(
-        (if (pill) Modifier.height(36.dp) else Modifier.fillMaxWidth().height(44.dp))
-            .tvClickable(shape, sink = 0.96f, onClick = onClick).clip(shape).background(bg)
-            .padding(start = if (pill) 11.dp else 12.dp, end = if (pill) 14.dp else 12.dp),
+        Modifier.fillMaxWidth().tvClickable(RoundedCornerShape(6.dp), onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (on) k.icon.fill else k.icon.outline, null, Modifier.size(if (pill) 17.dp else 20.dp), tint = if (on) accent else c.onSurfaceVariant)
-        Text(tr(k.title), fontSize = if (pill) 13.sp else 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = if (on) c.onSurface else c.onSurfaceVariant, modifier = Modifier.padding(start = if (pill) 7.dp else 12.dp))
+        Box(Modifier.size(40.dp).clip(CircleShape).background(c.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+            Icon(icon.outline, null, Modifier.size(22.dp), tint = accent)
+        }
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** one category in the menu on the left of a wide screen */
+@Composable
+private fun NavButton(k: Cat, on: Boolean, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(12.dp)
+    val bg by animateColorAsState(if (on) accentSoft else Color.Transparent, tween(Motion.SHORT))
+    Row(
+        Modifier.fillMaxWidth().height(44.dp)
+            .tvClickable(shape, sink = 0.96f, onClick = onClick).clip(shape).background(bg)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (on) k.icon.fill else k.icon.outline, null, Modifier.size(20.dp), tint = if (on) accent else c.onSurfaceVariant)
+        Text(tr(k.title), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (on) c.onSurface else c.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp))
     }
 }
 

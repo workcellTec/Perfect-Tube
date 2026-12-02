@@ -1217,7 +1217,8 @@ fun HeroCard(v: Video, app: AppState, queue: List<Video> = emptyList()) {
 fun ContinueRow(app: AppState, forYou: Boolean = true) {
     val lib by app.store.lib.state.collectAsState()
     if (!app.store.settings.state.collectAsState().value.continueHome) return
-    val resume = resumeVideo(app)
+    // with no Continue card on top, the last video is in this row too
+    val resume = if (resumeInRow(app)) null else resumeVideo(app)
     val left = remember(lib.hist, lib.pos, resume) {
         lib.hist.asSequence().filter { m ->
             if (m.id == resume?.id) return@filter false
@@ -1249,6 +1250,10 @@ fun ContinueRow(app: AppState, forYou: Boolean = true) {
         modifier = Modifier.padding(start = if (phone) 16.dp else 4.dp, bottom = 8.dp))
 }
 
+/** a phone's home as YouTube's (YtFeed): no Continue card on top, the last video waits in the Continue watching row */
+@Composable
+private fun resumeInRow(app: AppState) = LocalLook.current == 3 && LocalCompact.current && app.platform.touch
+
 /** the last video you opened, if you left it in the middle (and its Continue card wasn't closed); null otherwise */
 @Composable
 private fun resumeVideo(app: AppState): Video? {
@@ -1269,6 +1274,7 @@ private fun resumeVideo(app: AppState): Video? {
  */
 @Composable
 fun ResumeCard(app: AppState) {
+    if (resumeInRow(app)) return
     val v = resumeVideo(app) ?: return
     val p = app.store.lib.state.collectAsState().value.pos[v.id] ?: return
     val phone = LocalCompact.current
@@ -1287,7 +1293,7 @@ fun ResumeCard(app: AppState) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
             androidx.compose.material3.FilledTonalButton(onClick = { app.watch(v) }, modifier = Modifier.padding(top = 8.dp)) {
                 Icon(Sym.PlayArrow.fill, null, Modifier.size(18.dp))
-                Text(tr("Continue"), Modifier.padding(start = 6.dp))
+                Text(tr("Continue"), Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
         }
         IconButton(onClick = { app.store.settings.update { it.copy(resumeHidden = v.id) } }) { Icon(Sym.Close.outline, tr("Close")) }
