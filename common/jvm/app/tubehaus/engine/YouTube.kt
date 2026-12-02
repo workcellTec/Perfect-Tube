@@ -73,12 +73,12 @@ object YouTube {
 
     suspend fun stream(id: String): Stream {
         when (force) {
-            "VISIONOS" -> return player(id, Clients.VISIONOS)
-            "IOS_PRODUCER" -> return player(id, Clients.IOS_PRODUCER)
-            "ANDROID_VR" -> return player(id, Clients.ANDROID_VR)
-            "KIDS" -> return player(id, Clients.KIDS)
-            "SABR" -> if (Sabr.available) return sabr(id)
-            "TV" -> if (Cipher.available) return tv(id)
+            "VISIONOS" -> return forced(id) { player(id, Clients.VISIONOS) }
+            "IOS_PRODUCER" -> return forced(id) { player(id, Clients.IOS_PRODUCER) }
+            "ANDROID_VR" -> return forced(id) { player(id, Clients.ANDROID_VR) }
+            "KIDS" -> return forced(id) { player(id, Clients.KIDS) }
+            "SABR" -> if (Sabr.available) return forced(id) { sabr(id) }
+            "TV" -> if (Cipher.available) return forced(id) { tv(id) }
         }
         // a test build that plays everything the SABR way (TUBEHAUS_SABR_ONLY / -PsabrOnly): no other client, no server
         if (Sabr.only && Sabr.available) return sabr(id)
@@ -90,6 +90,17 @@ object YouTube {
             // and when it can't either, the server's reason is the one worth showing
             try { liveOr(id, device(id)) } catch (x: Exception) { if (x is kotlinx.coroutines.CancellationException) throw x; throw e }
         }
+    }
+
+    /**
+     * Perfect Tube: o método escolhido no player, mas quando ele esbarra no bloqueio da rede ("pede login") o vídeo
+     * segue pelo caminho de sempre (os outros clientes, o outro tipo de endereço, a conta Google), em vez de parar
+     * ali: um método escolhido uma vez não pode deixar o app preso no bloqueio
+     */
+    private suspend fun forced(id: String, f: suspend () -> Stream): Stream = try { f() } catch (e: YtError) {
+        if (e.kind != YtError.Kind.LOGIN) throw e
+        PlayerLog.note("$id · o método escolhido (${force}) pediu login: seguindo pelo caminho automático")
+        liveOr(id, device(id))
     }
 
     @Volatile private var warming = false
