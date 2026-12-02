@@ -224,8 +224,27 @@ object YouTube {
     private suspend fun safari(id: String): Stream = PlayerLog.track(id, "WEB_SAFARI (conta)") {
         val d = InnerTube.call("player", mapOf("videoId" to id, "contentCheckOk" to true, "racyCheckOk" to true), Clients.WEB_SAFARI, signed = true)
         val s = parse(id, d, Clients.WEB_SAFARI) { null }
-        if (s.hls == null) throw YtError("No HLS playlist", YtError.Kind.UNAVAILABLE)
+        val hls = s.hls ?: throw YtError("No HLS playlist", YtError.Kind.UNAVAILABLE)
+        // a playlist recusada iria para o player, que ficaria só girando: conferida até o primeiro pedaço do vídeo
+        hlsRefusal(hls)?.let { throw YtError("HLS refused ($it)", YtError.Kind.UNAVAILABLE) }
         s.copy(video = emptyList(), audio = emptyList(), client = ACCOUNT_WEB)
+    }
+
+    /** null quando a playlist HLS, a primeira variante e o primeiro pedaço abrem; senão onde e com que código parou */
+    private suspend fun hlsRefusal(master: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        fun get(u: String, range: Boolean = false): Pair<Int, String> = runCatching {
+            val b = okhttp3.Request.Builder().url(u)
+            if (range) b.header("Range", "bytes=0-0")
+            Net.client.newCall(b.build()).execute().use { r -> r.code to (if (r.isSuccessful && !range) r.body?.string().orEmpty() else "") }
+        }.getOrDefault(1 to "")
+        val (c1, m) = get(master)
+        if (c1 !in 200..299) return@withContext "playlist HTTP $c1"
+        val variant = m.lines().firstOrNull { it.startsWith("http") } ?: return@withContext "playlist sem variantes"
+        val (c2, v) = get(variant)
+        if (c2 !in 200..299) return@withContext "variante HTTP $c2; ${linkInfo(variant)}"
+        val piece = v.lines().firstOrNull { it.startsWith("http") } ?: return@withContext "variante sem pedaços"
+        val (c3, _) = get(piece, range = true)
+        if (c3 !in 200..299) "pedaço HTTP $c3; ${linkInfo(piece)}" else null
     }
 
     /** the TV client's answer, its locked links opened by [Cipher]; [signed]: pela conta Google (Perfect Tube, [useAccount]) */
@@ -242,22 +261,40 @@ object YouTube {
         if (s.video.isEmpty() || s.audio.isEmpty()) throw YtError("No playable streams", YtError.Kind.UNAVAILABLE)
         // YouTube holds the links back behind the start ad it placed (up to 0.8 of its skip offset), but they
         // often open sooner: ask for one byte every half second instead of waiting it all out
-        val until = answeredAt + Cipher.prerollMs(d)
+        val preroll = Cipher.prerollMs(d)
+        // Perfect Tube, pela conta: o anúncio de início de uma conta sem Premium pode segurar os links mais do que a
+        // resposta diz, então eles são conferidos por até 20 s
+        val until = answeredAt + if (signed) maxOf(preroll, SIGNED_HOLD_MS) else preroll
         // the sound too: the player needs both, and one open does not always mean the other is
         val probes = listOf(s.video.first().url, s.audio.first().url)
         var refused = -1
         while (Sys.nowMs() < until) {
             refused = refusal(probes)
             if (refused == 0) break
-            kotlinx.coroutines.delay(500)
+            kotlinx.coroutines.delay(if (signed) 1000 else 500)
         }
-        // Perfect Tube, pela conta: links que o YouTube recusa iriam para o player, que falharia e pediria o vídeo de
-        // novo sem fim (o vídeo só girando). Conferidos uma vez mais e, recusados, o Safari tenta
+        // links que o YouTube recusa iriam para o player, que falharia e pediria o vídeo de novo sem fim (o vídeo só
+        // girando): pela conta, recusados até o fim da espera, o Safari tenta
         if (signed) {
             if (refused != 0) refused = refusal(probes)
-            if (refused != 0) throw YtError("TV links refused (HTTP $refused)", YtError.Kind.UNAVAILABLE)
+            if (refused != 0) throw YtError("TV links refused (HTTP $refused; ${(Sys.nowMs() - answeredAt) / 1000} s; " +
+                "anúncio ${preroll / 1000} s; ${linkInfo(probes[0])})", YtError.Kind.UNAVAILABLE)
         }
         s
+    }
+
+    private const val SIGNED_HOLD_MS = 20_000L
+
+    /** o que o Diagnóstico precisa de um link de vídeo, sem o endereço IP nem tokens: cliente, token, n e tipo de IP */
+    private fun linkInfo(u: String): String {
+        // ?k=v&k=v, ou /k/v/k/v no caminho (os links do HLS)
+        val q = HashMap<String, String>()
+        u.substringAfter('?', "").split('&').forEach { if (it.contains('=')) q[it.substringBefore('=')] = it.substringAfter('=') }
+        u.substringBefore('?').split('/').dropWhile { it != "videoplayback" && it != "hls_variant" && it != "hls_playlist" }.drop(1)
+            .chunked(2).forEach { if (it.size == 2) q.putIfAbsent(it[0], it[1]) }
+        fun has(k: String) = if (q[k].isNullOrEmpty()) "não" else "sim"
+        val ip = urlDecode(q["ip"] ?: "")
+        return "c=${q["c"] ?: "?"} pot=${has("pot")} n=${has("n")} ip=" + when { ip.isEmpty() -> "?"; ip.contains(':') -> "IPv6"; else -> "IPv4" }
     }
 
     /** 0 quando o primeiro byte de cada link abre; senão o código HTTP da recusa (1 sem resposta) */
