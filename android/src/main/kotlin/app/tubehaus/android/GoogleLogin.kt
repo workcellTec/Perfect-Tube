@@ -138,7 +138,8 @@ class GoogleLoginActivity : ComponentActivity() {
 
     private var web: WebView? = null
     private var finished = false
-    private var tries = 0
+    /** já está conferindo de segundo em segundo (uma conferência por vez) */
+    private var polling = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -146,13 +147,13 @@ class GoogleLoginActivity : ComponentActivity() {
         // sessão limpa: sem conta de outra pessoa nem cookies antigos
         AndroidAccountHost.clearWebSession()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { web?.takeIf { it.canGoBack() }?.goBack() ?: finishWith(null) }
+            override fun handleOnBackPressed() { if (!closeOnYoutube()) web?.takeIf { it.canGoBack() }?.goBack() ?: finishWith(null) }
         })
         setContent {
             androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
                 Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { finishWith(null) }) { Icon(Sym.Close.outline, t("Cancel"), tint = Color.White) }
+                        IconButton(onClick = { if (!closeOnYoutube()) finishWith(null) }) { Icon(Sym.Close.outline, t("Cancel"), tint = Color.White) }
                         Column(Modifier.padding(start = 4.dp)) {
                             Text(t("Sign in with your Google account"), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             Text("accounts.google.com", color = Color(0xFFA8ACB3), fontSize = 12.sp)
@@ -193,6 +194,12 @@ class GoogleLoginActivity : ComponentActivity() {
                 super.onPageFinished(view, url)
                 if (youtube(url)) check(view)
             }
+
+            // o YouTube no celular (m.youtube.com) troca de página sem recarregar: onPageFinished nem sempre vem
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                if (youtube(url)) check(view)
+            }
         }
     }
 
@@ -201,15 +208,39 @@ class GoogleLoginActivity : ComponentActivity() {
         return host == "youtube.com" || host.endsWith(".youtube.com")
     }
 
-    /** a página do YouTube abriu: confere os cookies e lê o contexto; tenta por uns segundos (os cookies chegam aos poucos) */
+    /**
+     * A página do YouTube abriu: confere os cookies e lê o contexto. Enquanto a página for do YouTube e o login
+     * não estiver pronto, confere de novo a cada segundo (os cookies chegam aos poucos). A sessão é conferida de
+     * verdade depois, no YouTube (GoogleAccount.finishSignIn).
+     */
     private fun check(view: WebView) {
-        if (finished) return
-        val cookie = cookies()
-        val ready = cookie != null && LOGIN_COOKIES.any { has(cookie, it) } && has(cookie, "LOGIN_INFO")
-        if (!ready) {
-            if (++tries < 10) view.postDelayed({ if (!finished && youtube(view.url)) check(view) }, 1000)
+        if (finished || polling) return
+        val cookie = cookies(view.url)
+        if (cookie == null || !signedIn(cookie)) {
+            polling = true
+            view.postDelayed({ polling = false; if (!finished && youtube(view.url)) check(view) }, 1000)
             return
         }
+        finishFrom(view, cookie)
+    }
+
+    private fun signedIn(cookie: String) = LOGIN_COOKIES.any { has(cookie, it) }
+
+    /**
+     * O X ou o voltar numa página do YouTube: se a conta já entrou, termina o login em vez de cancelar; se não,
+     * avisa que o Google não terminou (em vez de "Login cancelado"). Fora do YouTube: false, o fluxo normal.
+     */
+    private fun closeOnYoutube(): Boolean {
+        val view = web ?: return false
+        if (finished || !youtube(view.url)) return false
+        val cookie = cookies(view.url)
+        if (cookie != null && signedIn(cookie)) finishFrom(view, cookie) else finishWith(Login(""))
+        return true
+    }
+
+    private fun finishFrom(view: WebView, cookie: String) {
+        // a página ocupada pode demorar a responder ao script: sem o contexto, o login segue (o YouTube completa)
+        view.postDelayed({ if (!finished) finishWith(Login(cookie)) }, 3000)
         view.evaluateJavascript(CONTEXT_JS) { raw ->
             if (finished) return@evaluateJavascript
             val ctx = runCatching {
@@ -218,16 +249,17 @@ class GoogleLoginActivity : ComponentActivity() {
                 Json.parseToJsonElement(inner) as? JsonObject
             }.getOrNull()
             fun f(k: String) = ctx?.get(k)?.jsonPrimitive?.contentOrNull.orEmpty()
-            finishWith(Login(cookie!!, visitor = f("v"), dataSyncId = f("d"), authUser = f("s").toIntOrNull() ?: 0))
+            finishWith(Login(cookie, visitor = f("v"), dataSyncId = f("d"), authUser = f("s").toIntOrNull() ?: 0))
         }
     }
 
-    /** os cookies de www.youtube.com e youtube.com juntos, sem repetir nome */
-    private fun cookies(): String? {
+    /** os cookies de www.youtube.com, youtube.com e da página aberta (m.youtube.com no celular) juntos, sem repetir nome */
+    private fun cookies(page: String?): String? {
         val cm = CookieManager.getInstance()
         cm.flush()
         val parts = LinkedHashMap<String, String>()
-        for (u in listOf("https://www.youtube.com", "https://youtube.com")) {
+        val here = page?.takeIf { youtube(it) }?.let { runCatching { Uri.parse(it).host }.getOrNull() }?.let { "https://$it" }
+        for (u in listOfNotNull("https://www.youtube.com", "https://youtube.com", here).distinct()) {
             cm.getCookie(u)?.split(';')?.forEach { p ->
                 val i = p.indexOf('=')
                 if (i > 0) parts.putIfAbsent(p.substring(0, i).trim(), p.substring(i + 1).trim())
