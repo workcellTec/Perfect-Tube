@@ -13,9 +13,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -111,6 +117,34 @@ fun Modifier.glassEdge(top: Boolean): Modifier {
         val y = if (top) 0f else size.height - 1f
         drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
     }
+}
+
+/** how far the top bar's glass runs on below the bar, fading out, so it has no edge (round 4: "esfuma") */
+val TOP_FADE: Dp = 28.dp
+
+/**
+ * Draws this piece [extra] taller than it takes, and dissolves its lower part into nothing: solid down to most of
+ * its own height, then fading until the end of [extra]. For the top bar's glass, which so ends without a line
+ */
+fun Modifier.fadeBottom(extra: Dp): Modifier = this
+    .layout { m, c ->
+        val e = extra.roundToPx()
+        val p = m.measure(if (c.hasBoundedHeight) c.copy(minHeight = c.minHeight + e, maxHeight = c.maxHeight + e) else c)
+        layout(p.width, (p.height - e).coerceAtLeast(0)) { p.place(0, 0) }
+    }
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val e = extra.toPx()
+        if (size.height <= e) return@drawWithContent
+        val solid = (size.height - e) * 0.72f / size.height
+        drawRect(Brush.verticalGradient(0f to Color.Black, solid to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+    }
+
+/** the page [page] tells the Shell its leading video's picture, for the glow behind it (round 4: "capa") */
+@Composable
+fun LeadVideo(app: AppState, page: Screen, thumb: String?) = androidx.compose.runtime.SideEffect {
+    if (!thumb.isNullOrEmpty() && app.featured != page to thumb) app.featured = page to thumb
 }
 
 /**

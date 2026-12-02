@@ -38,7 +38,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -105,6 +104,10 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
@@ -126,10 +129,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -209,18 +214,22 @@ fun App(app: AppState) {
                             LocalCompact provides (app.platform.touch && maxWidth < 600.dp),
                             LocalDensity provides Density(d.density, d.fontScale * settings.textScale),
                         ) {
+                            // clear of the status bar (not in full screen or picture-in-picture); a phone's Shell
+                            // runs under it itself, its top bar's glass taking the status bar's strip too
+                            val safeTop = if (app.fullscreen || app.pip) Modifier
+                                else Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top))
                             PageTint(app) { when {
-                                settings.lang.isEmpty() -> LanguagePicker(app)
-                                !settings.welcomed && app.store.lib.value.subs.isEmpty() -> Welcome(app)
+                                settings.lang.isEmpty() -> Box(safeTop) { LanguagePicker(app) }
+                                !settings.welcomed && app.store.lib.value.subs.isEmpty() -> Box(safeTop) { Welcome(app) }
                                 app.pip -> Box(Modifier.fillMaxSize().background(Color.Black)) {
                                     app.player.View(Modifier.fillMaxSize())
                                 }
                                 // a TV: its own big-screen layout and player
-                                tv -> TvApp(app)
+                                tv -> Box(safeTop) { TvApp(app) }
                                 // a phone or computer the household shares: "Who's watching?" when it opens
-                                !app.whoAsked && app.store.people.value.askOnOpen && app.store.people.value.names.size > 1 -> WhoIsWatching(app, app.store.people.value)
+                                !app.whoAsked && app.store.people.value.askOnOpen && app.store.people.value.names.size > 1 -> Box(safeTop) { WhoIsWatching(app, app.store.people.value) }
                                 app.fullscreen && app.current is Screen.Watch -> FullscreenWatch(app)
-                                else -> Shell(app)
+                                else -> Shell(app, safeTop)
                             } }
                             OpeningIntro(app)
                         }
@@ -302,27 +311,25 @@ private fun tabs(app: AppState, phone: Boolean): List<Tab> {
     )
 }
 
-/** Home's wash: how strong the app's colour is at the top of the page, and the page's veil over it in a blurring top bar */
-private const val WASH_TOP = 0.42f
-private const val WASH_VEIL = 0.3f
-
 /**
- * Home's wash of the app's colour, from the top of the page fading into it over 560dp. [k] how much of it
- * (it comes and goes), [top] where the page's top is in what draws it (the top bar slides up off the page)
+ * The main pages' glow: a soft light of [c] spread from above the page's top left, fading out in every
+ * direction (an ellipse, wider than the page), so it has no edge anywhere. [k] how much of it (it comes and goes)
  */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWash(wash: Color, k: Float, top: Float) {
-    val h = 560.dp.toPx()
-    drawRect(Brush.verticalGradient(
-        0f to wash.copy(alpha = WASH_TOP * k),
-        150.dp.toPx() / h to wash.copy(alpha = 0.22f * k),
-        320.dp.toPx() / h to lerp(wash, Color.Black, 0.5f).copy(alpha = 0.16f * k),
-        1f to Color.Transparent,
-        startY = top, endY = top + h,
-    ), size = androidx.compose.ui.geometry.Size(size.width, minOf(top + h, size.height)))
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlow(c: Color, k: Float) {
+    val rx = size.width * 1.3f
+    val ry = 430.dp.toPx()
+    val center = Offset(size.width * 0.3f, -46.dp.toPx())
+    // a round gradient squeezed to the ellipse; the rectangle reaches past where it has faded out
+    withTransform({ scale(1f, ry / rx, pivot = center) }) {
+        drawRect(
+            Brush.radialGradient(0f to c.copy(alpha = 0.42f * k), 0.45f to c.copy(alpha = 0.15f * k), 0.75f to Color.Transparent, center = center, radius = rx),
+            topLeft = Offset(0f, center.y - rx), size = androidx.compose.ui.geometry.Size(size.width, rx * 2f),
+        )
+    }
 }
 
 @Composable
-private fun Shell(app: AppState) {
+private fun Shell(app: AppState, safeTop: Modifier = Modifier) {
     val now = app.current
     val compact = LocalCompact.current
     val root = app.stack.firstOrNull()
@@ -373,6 +380,9 @@ private fun Shell(app: AppState) {
     val slide = compact && app.platform.touch && !app.platform.tv
     var hide by remember { mutableFloatStateOf(0f) }
     var topPx by remember { mutableIntStateOf(0) }
+    // a phone: the top bar's glass runs up under the status bar, and only what is below it slides away
+    val statusPx = androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top).getTop(LocalDensity.current)
+    fun topMove() = if (showTop) (topPx - statusPx).coerceAtLeast(0) else 0
     val inset = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(LocalDensity.current)
     // the side menu folded away: a small menu button brings it back (in the top bar, or above the video)
     val railCollapsed = !compact && app.store.settings.state.collectAsState().value.railCollapsed
@@ -388,7 +398,7 @@ private fun Shell(app: AppState) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (!follow) { if (!slide) { if (available.y < -6f) navShown = false else if (available.y > 6f) navShown = true } }
-                else hide = (hide - available.y / (if (barPx > 0) barPx else topPx).coerceAtLeast(1)).coerceIn(0f, 1f)
+                else hide = (hide - available.y / (if (barPx > 0) barPx else topMove()).coerceAtLeast(1)).coerceIn(0f, 1f)
                 return Offset.Zero
             }
             // let go halfway: they finish the way they were more than half gone
@@ -407,43 +417,67 @@ private fun Shell(app: AppState) {
         // a new page starts with the bars in sight
         if (hide > 0f) androidx.compose.animation.core.animate(hide, 0f, animationSpec = tween(Motion.SHORT, easing = Motion.out)) { v, _ -> hide = v }
     }
-    // Home and its tabs (the chips under the top bar): the app's colour washes down the page from the top and
-    // fades into the background, under the top bar and the strip of Android's status bar alike, so no line
-    // shows where it ends. Not while the video page is open over it
-    val chips = !railShown && cur.underHome() && cur != Screen.Subs && (if (sheet) app.stack.count { it !is Screen.Watch } else app.stack.size) == 1
-    val washK by animateFloatAsState(if (slide && chips && now !is Screen.Watch) 1f else 0f, tween(Motion.MEDIUM), label = "wash")
-    val wash = accent
+    // Perfect Tube: the main pages (the bottom bar's: Home and its tabs, Shorts, Subscriptions, You, Music) glow
+    // from the top in the colour of the video they lead with, fading into the page in every direction, under the
+    // top bar and the status bar alike, so nothing marks where it ends. Not while the video page is open over it
+    val depth = if (sheet) app.stack.count { it !is Screen.Watch } else app.stack.size
+    val main = depth == 1 && (cur.underHome() || cur == Screen.Library || cur == Screen.Music || cur is Screen.Shorts)
+    val glowK by animateFloatAsState(if (slide && main && now !is Screen.Watch) 1f else 0f, tween(Motion.MEDIUM), label = "glow")
+    val lead = app.featured?.takeIf { it.first == cur }?.second
+    val glow by androidx.compose.animation.animateColorAsState(rememberBannerAccent(lead) ?: accent, tween(Motion.LONG), label = "glowColour")
     val page = MaterialTheme.colorScheme.background
-    // the top bar over it: blurring, it shows the wash through a light veil of the page's colour; not blurring
-    // (glass off, Android 11 and older) it is the page's colour with the same wash drawn on it. The status bar's
-    // strip takes the colour the bar's top has (the page's own once the bar has slid away), so nothing marks
-    // where one ends and the other begins. It reads how far the bar is gone only while drawing
-    val blurBar = haze != null && app.platform.blurs
-    val strip: (androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit)? = if (washK > 0f) ({
-        val veil = if (blurBar) WASH_VEIL * (1f - hide) else 0f
-        drawRect(page); drawRect(wash.copy(alpha = WASH_TOP * washK * (1f - veil)))
-    }) else null
-    SideEffect { app.topStrip = strip }
-    val washDown = if (washK > 0f) Modifier.drawBehind { drawWash(wash, washK, 0f) } else Modifier
+    // on a light page a little less of it
+    val glowAt = glowK * (if (page.luminance() < 0.5f) 1f else 0.6f)
+    val glowDown = if (glowK > 0f) Modifier.drawBehind { drawGlow(glow, glowAt) } else Modifier
+    // the bottom bar: a floating pill of glass, the video's mini player inside its top part (WatchSheet draws it there)
+    val pill = slide && app.platform.name != "ios"
     CompositionLocalProvider(LocalHaze provides haze) {
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().then(if (slide) Modifier else safeTop)) {
     Scaffold(
         topBar = { if (showTop) {
             val bar = @Composable {
                 TopBar(app, if (railCollapsed) unfold else if (deskBar) fold else null, page = cur, depth = if (sheet) app.stack.count { it !is Screen.Watch } else app.stack.size, tabs = !railShown)
             }
-            // a phone: the page runs under it (frosted with the glass, the page's colour without), a thin line along its foot.
-            // Over the washed page it is lighter and takes the wash's colour, so the wash carries on through it
-            if (slide) Box(Modifier.clipToBounds().onSizeChanged { topPx = it.height }) {
-                Box(Modifier.offset { IntOffset(0, -(hide * topPx).roundToInt()) }
-                    .glass(page, alpha = if (blurBar) 0.58f + (WASH_VEIL - 0.58f) * washK else 0.58f)
-                    .then(if (!blurBar && washK > 0f) Modifier.drawBehind { drawWash(wash, washK, hide * topPx) } else Modifier)
-                    .glassEdge(top = false)) { bar() }
+            // a phone: the page runs under it, frosted with the glass (the page's colour without). The glass is one
+            // piece with the status bar's strip above and ends below without an edge, fading out over the page;
+            // on a glowing page it is lighter, so the glow carries on through it. Scrolling away it slides up
+            // under that strip, which stays, and what goes under it is cut off there
+            if (slide) Box(Modifier.onSizeChanged { topPx = it.height }.offset { IntOffset(0, -(hide * topMove()).roundToInt()) }) {
+                // without the glass the bar is the page's colour, so it draws the glow on itself, where the page has it
+                Box(Modifier.matchParentSize().fadeBottom(TOP_FADE).glass(page, alpha = 0.58f - 0.2f * glowK)
+                    .then(if (haze == null && glowK > 0f) Modifier.drawBehind { translate(top = hide * topMove()) { drawGlow(glow, glowAt) } } else Modifier))
+                Box(Modifier.drawWithContent { clipRect(top = statusPx + hide * topMove()) { this@drawWithContent.drawContent() } }
+                    .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top))) { bar() }
             }
             else AnimatedVisibility(navShown || !autoHide, enter = expandVertically(), exit = shrinkVertically()) { bar() }
         } },
         bottomBar = {
             val barOn = compact && cur !is Screen.Watch && cur !is Screen.NowPlaying
+            if (pill && barOn) {
+                // a phone: one floating pill of glass. Playing a video, its top part holds the video's mini player (WatchSheet
+                // draws it there) above the tabs; a song, its player. Scrolling away, the tabs go down off the screen and the
+                // player part stops above Android's buttons (with nothing playing the whole pill goes)
+                val withMini = sheet && cur !is Screen.Shorts
+                val c = MaterialTheme.colorScheme
+                val foot = with(LocalDensity.current) { PILL_FOOT.roundToPx() } + inset
+                val shape = RoundedCornerShape(PILL_R)
+                Column(
+                    Modifier.offset { IntOffset(0, (hide * ((barPx - inset).coerceAtLeast(0) + if (withMini) 0 else inset)).roundToInt()) }
+                        .fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars)
+                        .padding(start = PILL_SIDE, end = PILL_SIDE, bottom = PILL_FOOT)
+                        .clip(shape).glass(c.surfaceContainer, alpha = 0.62f)
+                        .then(if (haze != null) Modifier.border(1.dp, if (page.luminance() < 0.5f) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f), shape) else Modifier)
+                        .animateContentSize(tween(Motion.SHORT)),
+                ) {
+                    if (withMini) Spacer(Modifier.height(PILL_MINI))
+                    AnimatedVisibility(
+                        app.playback.video != null && cur !is Screen.Shorts && !floating && !sheet,
+                        enter = expandVertically(tween(Motion.MEDIUM, easing = Motion.emphasizedIn)) + fadeIn(tween(Motion.SHORT)),
+                        exit = shrinkVertically(tween(Motion.SHORT, easing = Motion.emphasizedOut)) + fadeOut(tween(Motion.SHORT)),
+                    ) { MiniPlayer(app) }
+                    Box(Modifier.onSizeChanged { barPx = it.height + foot }.graphicsLayer { alpha = if (withMini) 1f - hide else 1f }) { PhoneBar(app, root, pill = true) }
+                }
+            } else
             // a phone: the mini player goes down with the tabs as far as Android's buttons, the tabs on below the screen
             Column(if (slide && barOn) Modifier.offset { IntOffset(0, (hide * (barPx - inset).coerceAtLeast(0)).roundToInt()) } else Modifier) {
                 // the mini player rises from the bottom edge and sinks back into it (phones, tablets, TVs;
@@ -496,13 +530,15 @@ private fun Shell(app: AppState) {
         val pageRoom = if (!slide) Modifier.padding(pad)
             else if (room.claimed) Modifier.padding(start = pad.calculateStartPadding(ld), end = pad.calculateEndPadding(ld))
             else Modifier.padding(start = pad.calculateStartPadding(ld), end = pad.calculateEndPadding(ld)).layout { m, c ->
-                val t = (pad.calculateTopPadding().roundToPx() - hide * topPx).roundToInt().coerceAtLeast(0)
+                val t = (pad.calculateTopPadding().roundToPx() - hide * topMove()).roundToInt().coerceAtLeast(0)
                 val b = (pad.calculateBottomPadding().roundToPx() - hide * (barPx - inset).coerceAtLeast(0)).roundToInt().coerceAtLeast(0)
                 val p = m.measure(c.copy(minHeight = (c.minHeight - t - b).coerceAtLeast(0), maxHeight = (c.maxHeight - t - b).coerceAtLeast(0)))
                 layout(p.width, p.height + t + b) { p.place(0, t) }
             }
         CompositionLocalProvider(LocalBarRoom provides if (slide) room else null) {
-        Row(Modifier.fillMaxSize().let { if (haze != null) it.hazeSource(haze) else it }.then(washDown).then(pageRoom).let { if (autoHide) it.nestedScroll(navScroll) else it }) {
+        // a phone: the room for the status bar is kept here (by the top bar or the Scaffold), so the pages don't keep it again
+        Row(Modifier.fillMaxSize().let { if (haze != null) it.hazeSource(haze) else it }.then(glowDown).then(pageRoom)
+            .then(if (slide) Modifier.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top)) else Modifier).let { if (autoHide) it.nestedScroll(navScroll) else it }) {
             // tablets: the side rail steps aside while watching, so the video gets the room
             if (railShown) AnimatedVisibility(navShown || !autoHide, enter = expandHorizontally(), exit = shrinkHorizontally()) {
                 NavigationRail(
@@ -655,7 +691,7 @@ private fun Shell(app: AppState) {
         }
         }
     }
-    if (sheet && cur !is Screen.Shorts) WatchSheet(app, expanded = now is Screen.Watch, barPx = { if (slide) (barPx - hide * (barPx - inset).coerceAtLeast(0)).roundToInt() else barPx })
+    if (sheet && cur !is Screen.Shorts) WatchSheet(app, expanded = now is Screen.Watch, under = slide, pill = pill, barPx = { if (slide) (barPx - hide * (barPx - inset).coerceAtLeast(0)).roundToInt() else barPx })
     }
     }
 }
@@ -687,7 +723,7 @@ private fun subTabs(app: AppState, root: Screen?): List<Tab>? = when (root) {
  * of Home's top tabs here. A tab with pages of its own (Music) opens up into them, see [subTabs].
  */
 @Composable
-private fun PhoneBar(app: AppState, root: Screen?) {
+private fun PhoneBar(app: AppState, root: Screen?, pill: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val sub = subTabs(app, root)
     // the page of the opened-up tab that is in front (the tab itself when nothing is on top of it)
@@ -695,8 +731,9 @@ private fun PhoneBar(app: AppState, root: Screen?) {
     // Android: flat along the bottom, a shade lighter than the page, roomy, the open tab in a grey pill.
     // iPhone: Apple's tab bar as YouTube's iOS app has it, a hairline on top, smaller labels, no pill
     val apple = app.platform.name == "ios"
-    Column(Modifier.fillMaxWidth().then(if (apple) Modifier.background(c.background.copy(alpha = 0.96f)) else Modifier.glass(c.surfaceContainer).glassEdge(top = true))
-        .windowInsetsPadding(NavigationBarDefaults.windowInsets)) {
+    // Perfect Tube: in the floating pill (Shell), which carries the glass and keeps clear of Android's buttons itself
+    Column(Modifier.fillMaxWidth().then(if (pill) Modifier else if (apple) Modifier.background(c.background.copy(alpha = 0.96f)) else Modifier.glass(c.surfaceContainer).glassEdge(top = true))
+        .then(if (pill) Modifier else Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets))) {
         if (apple) HorizontalDivider(thickness = 0.5.dp, color = c.outlineVariant.copy(alpha = 0.6f))
         Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(if (apple) 50.dp else 60.dp)) {
             // opening up slides the pages in from the right over the tabs; the back button slides them out again

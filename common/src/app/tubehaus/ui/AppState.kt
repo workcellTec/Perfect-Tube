@@ -315,8 +315,8 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
     var pageHaze by mutableStateOf<dev.chrisbanes.haze.HazeState?>(null)
     /** Perfect Tube: the open video page's blur (a phone with Frosted glass on), for what opens over it from outside it (Chapters, messages) */
     var playerHaze by mutableStateOf<dev.chrisbanes.haze.HazeState?>(null)
-    /** Perfect Tube: on Home and its tabs, what paints that same strip in the top of the page's wash (null: nothing) */
-    var topStrip by mutableStateOf<(androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit)?>(null)
+    /** Perfect Tube: the main page whose glow takes a video's colour, and that video's picture (the one it leads with) */
+    var featured by mutableStateOf<Pair<Screen, String>?>(null)
 
     fun watch(v: Video, queue: List<Video> = emptyList()) {
         // a middle click: in a window of its own
