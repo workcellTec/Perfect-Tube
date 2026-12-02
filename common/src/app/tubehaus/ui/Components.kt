@@ -93,6 +93,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -179,9 +180,12 @@ fun Chip(selected: Boolean, onClick: () -> Unit, label: String, icon: androidx.c
     // YouTube's chips: rounded rectangles (a TV keeps the pills, easier to see from the sofa)
     val tvChip = LocalPlatform.current.tv
     val shape = if (tvChip) RoundedCornerShape(50) else RoundedCornerShape(8.dp)
+    // Perfect Tube: on a channel's page the chosen one in the channel's colour; with Frosted glass the others see-through
+    val tint = LocalAccent.current
+    val off = if (LocalHaze.current != null) c.onSurface.copy(alpha = 0.10f) else c.surfaceVariant
     // the colours turn over smoothly when it is chosen
-    val bg by animateColorAsState(if (selected) c.onSurface else c.surfaceVariant, tween(Motion.SHORT))
-    val fg by animateColorAsState(if (selected) c.surface else c.onSurface, tween(Motion.SHORT))
+    val bg by animateColorAsState(if (selected) tint ?: c.onSurface else off, tween(Motion.SHORT))
+    val fg by animateColorAsState(if (selected) (if (tint != null) onAccent(tint) else c.surface) else c.onSurface, tween(Motion.SHORT))
     Row(
         Modifier.height(if (tvChip) 36.dp else 32.dp).tvClickable(shape, sink = 0.94f, onClick = onClick).semantics { this.selected = selected }.clip(shape).background(bg)
             .padding(horizontal = if (icon != null && label.isEmpty()) 10.dp else 12.dp),
@@ -406,11 +410,18 @@ fun VideoMenu(v: Video, app: AppState, extra: List<Pair<String, () -> Unit>> = e
 @Composable
 private fun VideoSheet(v: Video, app: AppState, entries: List<MenuEntry>, close: () -> Unit) {
     val c = MaterialTheme.colorScheme
+    // Perfect Tube: Frosted glass. The sheet itself clear, the page blurred behind its own frosted panel,
+    // which then also carries the handle and runs down under the navigation bar
+    val glassy = LocalHaze.current != null
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = close,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surfaceContainer,
+        containerColor = if (glassy) Color.Transparent else c.surfaceContainer,
+        dragHandle = if (glassy) null else ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() }),
+        contentWindowInsets = if (glassy) ({ androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) }) else ({ androidx.compose.material3.BottomSheetDefaults.windowInsets }),
     ) {
+      Column(Modifier.fillMaxWidth().then(if (glassy) Modifier.glass(c.surfaceContainer, alpha = 0.66f, blur = GLASS_BLUR * 1.4f).navigationBarsPadding() else Modifier)) {
+        if (glassy) androidx.compose.material3.BottomSheetDefaults.DragHandle(Modifier.align(Alignment.CenterHorizontally))
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             // which video this is about
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -429,6 +440,7 @@ private fun VideoSheet(v: Video, app: AppState, entries: List<MenuEntry>, close:
                 Text(e.label, Modifier.padding(start = 20.dp), style = MaterialTheme.typography.bodyLarge)
             }
         }
+      }
     }
 }
 
@@ -705,11 +717,14 @@ fun ItemGrid(
     // the cards already shown: those arrive once, not again each time they scroll back into view
     val seen = remember { HashSet<Any>() }
     if (list.isEmpty() && loading && header == null) { Skeleton(rows, wideRows); return }
-    Refreshable(app, refresh, atTop = { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 }, toTop = {
+    // Perfect Tube: Frosted glass. A list as tall as the page runs under the bars and keeps their room itself
+    // (BarRoom), so its rows pass under them blurred and its first and last ones still scroll clear of them
+    val under = rememberUnderBars()
+    Refreshable(app, refresh, indicatorTop = under.top, atTop = { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 }, toTop = {
         if (state.firstVisibleItemIndex > 8) state.scrollToItem(8)
         state.animateScrollToItem(0)
     }) {
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize().then(under.watch), contentAlignment = Alignment.TopCenter) {
     // the large rows' picture shrinks with the window, so a narrow one still leaves room for the title
     val bigThumb = when { maxWidth > 900.dp -> 360.dp; maxWidth > 640.dp -> 246.dp; else -> 168.dp }
     LazyVerticalGrid(
@@ -719,7 +734,11 @@ fun ItemGrid(
         state = state,
         modifier = Modifier.let { if (big) it.widthIn(max = 1120.dp) else it }.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(if (LocalCompact.current || look != 0) 0.dp else if (tv) 22.dp else 20.dp),
-        contentPadding = PaddingValues(horizontal = if (LocalCompact.current) (if (look == 2 && !rows) 7.dp else 0.dp) else if (tv) TV_EDGE else 24.dp, vertical = if (tv) 16.dp else 8.dp),
+        contentPadding = run {
+            val side = if (LocalCompact.current) (if (look == 2 && !rows) 7.dp else 0.dp) else if (tv) TV_EDGE else 24.dp
+            val edge = if (tv) 16.dp else 8.dp
+            PaddingValues(start = side, end = side, top = edge + under.top, bottom = edge + under.bottom)
+        },
     ) {
         if (header != null) item(span = { GridItemSpan(maxLineSpan) }) { header() }
         // with a shelf: the first items, the shelf across, the rest
@@ -754,7 +773,7 @@ fun ItemGrid(
  * it when it is already there.
  */
 @Composable
-fun Refreshable(app: AppState, refresh: (suspend () -> Unit)?, atTop: () -> Boolean, toTop: suspend () -> Unit, content: @Composable () -> Unit) {
+fun Refreshable(app: AppState, refresh: (suspend () -> Unit)?, indicatorTop: androidx.compose.ui.unit.Dp = 0.dp, atTop: () -> Boolean, toTop: suspend () -> Unit, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -771,7 +790,16 @@ fun Refreshable(app: AppState, refresh: (suspend () -> Unit)?, atTop: () -> Bool
     val homeStart = remember { home }
     LaunchedEffect(home) { if (home != homeStart && !atTop()) toTop() }
     if (refresh != null && app.platform.touch && !app.platform.tv) {
-        androidx.compose.material3.pulltorefresh.PullToRefreshBox(busy, again, Modifier.fillMaxSize()) { content() }
+        // under a frosted top bar the pulled circle comes out below it, not hidden under it
+        val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = busy, onRefresh = again, modifier = Modifier.fillMaxSize(), state = pull,
+            indicator = {
+                androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                    state = pull, isRefreshing = busy, modifier = Modifier.align(Alignment.TopCenter).padding(top = indicatorTop),
+                )
+            },
+        ) { content() }
     } else content()
 }
 

@@ -121,6 +121,8 @@ dependencies {
     // QuickJS, the JavaScript engine SABR can run in without a WebView (JsSabr)
     implementation("io.github.dokar3:quickjs-kt:1.0.5")
     implementation("io.coil-kt.coil3:coil-compose:3.2.0")
+    // Perfect Tube: "Vidro fosco", the page blurred behind the bars (ui/Glass.kt)
+    implementation("dev.chrisbanes.haze:haze:1.6.10")
     implementation("com.squareup.okio:okio:3.10.2")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.2.0")
 }

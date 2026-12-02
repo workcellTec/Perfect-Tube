@@ -87,6 +87,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -110,6 +111,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -131,6 +133,7 @@ import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.disk.DiskCache
 import coil3.request.crossfade
+import dev.chrisbanes.haze.hazeSource
 
 /** true on a phone-sized touch screen: the bottom bar, edge-to-edge cards; false on tablets and desktops */
 val LocalCompact = compositionLocalOf { true }
@@ -308,6 +311,14 @@ private fun Shell(app: AppState) {
     val sheet = compact && app.platform.touch && !app.platform.tv && app.playback.video != null && app.playback.song == null
     val cur = if (sheet && now is Screen.Watch) app.stack.lastOrNull { it !is Screen.Watch } ?: Screen.Home else now
     var barPx by remember { mutableStateOf(0) }
+    // Perfect Tube: Frosted glass (Glass.kt): on a phone the page runs under the bars, which show it blurred
+    // (not while a video page is open: the picture is drawn by Android itself, outside what the blur can read,
+    // and the bars are hidden under it anyway)
+    val glassOn = compact && app.platform.touch && !app.platform.tv && app.store.settings.state.collectAsState().value.glass &&
+        now !is Screen.Watch && cur !is Screen.Shorts && cur !is Screen.NowPlaying
+    val hazeState = remember { dev.chrisbanes.haze.HazeState() }
+    val haze = if (glassOn) hazeState else null
+    val room = remember { BarRoom() }
     // the video page keeps the top bar too (not on a TV, where the picture takes the whole screen)
     val showTop = (cur !is Screen.Watch || !app.platform.tv) && cur !is Screen.Shorts && cur !is Screen.Search && cur !is Screen.NowPlaying
     // the desktop: while you browse, the video keeps playing in a small window at the bottom right
@@ -346,9 +357,15 @@ private fun Shell(app: AppState) {
         // Shorts has its own player; a video playing in the background stops
         if (now is Screen.Shorts) app.playback.close()
     }
+    CompositionLocalProvider(LocalHaze provides haze) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
-        topBar = { if (showTop) AnimatedVisibility(navShown || !autoHide, enter = expandVertically(), exit = shrinkVertically()) { TopBar(app, if (railCollapsed) unfold else if (deskBar) fold else null, page = cur, depth = if (sheet) app.stack.count { it !is Screen.Watch } else app.stack.size, tabs = !railShown) } },
+        topBar = { if (showTop) AnimatedVisibility(navShown || !autoHide, enter = expandVertically(), exit = shrinkVertically()) {
+            // with the glass the page passes under it: the bar frosted, a thin line along its foot
+            Box(if (haze != null) Modifier.glass(MaterialTheme.colorScheme.background).glassEdge(top = false) else Modifier) {
+                TopBar(app, if (railCollapsed) unfold else if (deskBar) fold else null, page = cur, depth = if (sheet) app.stack.count { it !is Screen.Watch } else app.stack.size, tabs = !railShown)
+            }
+        } },
         bottomBar = {
             Column {
                 // the mini player rises from the bottom edge and sinks back into it (phones, tablets, TVs;
@@ -373,9 +390,33 @@ private fun Shell(app: AppState) {
                     Spacer(Modifier.windowInsetsBottomHeight(androidx.compose.foundation.layout.WindowInsets.navigationBars))
             }
         },
-        snackbarHost = { SnackbarHost(app.snackbar) },
+        snackbarHost = {
+            SnackbarHost(app.snackbar) { data ->
+                // frosted, in the page's own colours, instead of the light inverted box (no shadow: it would
+                // show through the glass as a dark smudge)
+                if (haze != null) Row(
+                    Modifier.padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .glass(MaterialTheme.colorScheme.surfaceContainerHigh, alpha = 0.62f)
+                        .padding(start = 16.dp, end = 8.dp).heightIn(min = 52.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(data.visuals.message, Modifier.weight(1f).padding(vertical = 14.dp), color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium)
+                    val label = data.visuals.actionLabel
+                    if (label != null) TextButton(onClick = { data.performAction() }) { Text(label, color = accent) }
+                }
+                else androidx.compose.material3.Snackbar(data)
+            }
+        },
     ) { pad ->
-        Row(Modifier.fillMaxSize().padding(pad).let { if (autoHide) it.nestedScroll(navScroll) else it }) {
+        // with the glass the page runs under the bars: a list that fills it keeps their room itself
+        // (BarRoom), any other page keeps it around it as before
+        val ld = androidx.compose.ui.platform.LocalLayoutDirection.current
+        SideEffect { room.top = pad.calculateTopPadding(); room.bottom = pad.calculateBottomPadding() }
+        val pagePad = if (haze != null && room.claimed)
+            PaddingValues(start = pad.calculateStartPadding(ld), end = pad.calculateEndPadding(ld)) else pad
+        CompositionLocalProvider(LocalBarRoom provides if (haze != null) room else null) {
+        Row(Modifier.fillMaxSize().let { if (haze != null) it.hazeSource(haze) else it }.padding(pagePad).let { if (autoHide) it.nestedScroll(navScroll) else it }) {
             // tablets: the side rail steps aside while watching, so the video gets the room
             if (railShown) AnimatedVisibility(navShown || !autoHide, enter = expandHorizontally(), exit = shrinkHorizontally()) {
                 NavigationRail(
@@ -427,7 +468,7 @@ private fun Shell(app: AppState) {
               if (railCollapsed && cur is Screen.Watch && !app.platform.touch && !showTop) {
                   IconButton(onClick = unfold, modifier = Modifier.padding(start = 4.dp).size(36.dp)) { Icon(Sym.Menu.fill, tr("Menu")) }
               }
-              Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { floatArea = it }) {
+              Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { floatArea = it; room.pageHeight = it.height }) {
                 NearbyAsk(app)
                 AutoSaveRunner(app)
                 // iPhone and iPad: a swipe in from the left edge goes back, the page following the finger (iOS's own gesture)
@@ -526,8 +567,10 @@ private fun Shell(app: AppState) {
               }
             }
         }
+        }
     }
     if (sheet && cur !is Screen.Shorts) WatchSheet(app, expanded = now is Screen.Watch, barPx = barPx)
+    }
     }
 }
 
@@ -566,7 +609,8 @@ private fun PhoneBar(app: AppState, root: Screen?) {
     // Android: flat along the bottom, a shade lighter than the page, roomy, the open tab in a grey pill.
     // iPhone: Apple's tab bar as YouTube's iOS app has it, a hairline on top, smaller labels, no pill
     val apple = app.platform.name == "ios"
-    Column(Modifier.fillMaxWidth().background(if (apple) c.background.copy(alpha = 0.96f) else c.surfaceContainer).windowInsetsPadding(NavigationBarDefaults.windowInsets)) {
+    Column(Modifier.fillMaxWidth().then(if (apple) Modifier.background(c.background.copy(alpha = 0.96f)) else Modifier.glass(c.surfaceContainer).glassEdge(top = true))
+        .windowInsetsPadding(NavigationBarDefaults.windowInsets)) {
         if (apple) HorizontalDivider(thickness = 0.5.dp, color = c.outlineVariant.copy(alpha = 0.6f))
         Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(if (apple) 50.dp else 60.dp)) {
             // opening up slides the pages in from the right over the tabs; the back button slides them out again

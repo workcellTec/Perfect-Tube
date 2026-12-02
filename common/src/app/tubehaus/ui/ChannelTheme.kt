@@ -1,18 +1,22 @@
 package app.tubehaus.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 
@@ -95,13 +99,59 @@ internal fun accentFrom(c: Color, darkPage: Boolean): Color {
     val d = max - min
     val l = (max + min) / 2f
     val sat = if (d == 0f) 0f else d / (1f - kotlin.math.abs(2f * l - 1f))
-    val hue = when {
+    return Color.hsl(hueOf(c), sat.coerceIn(0.55f, 0.9f), if (darkPage) 0.62f else 0.38f)
+}
+
+/** a colour's hue, 0 to 360 (0 for a grey) */
+internal fun hueOf(c: Color): Float {
+    val max = maxOf(c.red, c.green, c.blue)
+    val min = minOf(c.red, c.green, c.blue)
+    val d = max - min
+    return when {
         d == 0f -> 0f
         max == c.red -> 60f * ((c.green - c.blue) / d).mod(6f)
         max == c.green -> 60f * ((c.blue - c.red) / d + 2f)
         else -> 60f * ((c.red - c.green) / d + 4f)
     }.coerceIn(0f, 359.9f)
-    return Color.hsl(hue, sat.coerceIn(0.55f, 0.9f), if (darkPage) 0.62f else 0.38f)
+}
+
+/**
+ * The page's colours in shades of the channel's [seed] hue, as Perfect Music takes its palette from the cover:
+ * the background, the bars and cards, the menus, the soft fills and the grey text all lean to it, dark on a
+ * dark page and light on a light one, so the text keeps its contrast. [k] fades it in and out (0: as it was).
+ */
+internal fun ColorScheme.tonedBy(seed: Color, k: Float): ColorScheme {
+    if (k <= 0f) return this
+    val hue = hueOf(seed)
+    fun t(s: Float, l: Float) = Color.hsl(hue, s, l)
+    fun Color.toward(o: Color) = lerp(this, o, k.coerceAtMost(1f))
+    return if (background.luminance() < 0.5f) copy(
+        background = background.toward(t(0.30f, 0.055f)),
+        surface = surface.toward(t(0.30f, 0.055f)),
+        surfaceContainerLowest = surfaceContainerLowest.toward(t(0.28f, 0.04f)),
+        surfaceContainerLow = surfaceContainerLow.toward(t(0.26f, 0.08f)),
+        surfaceContainer = surfaceContainer.toward(t(0.26f, 0.10f)),
+        surfaceContainerHigh = surfaceContainerHigh.toward(t(0.26f, 0.14f)),
+        surfaceContainerHighest = surfaceContainerHighest.toward(t(0.26f, 0.18f)),
+        surfaceVariant = surfaceVariant.toward(t(0.26f, 0.17f)),
+        secondaryContainer = secondaryContainer.toward(t(0.40f, 0.24f)),
+        onSecondaryContainer = onSecondaryContainer.toward(t(0.85f, 0.88f)),
+        onSurfaceVariant = onSurfaceVariant.toward(t(0.20f, 0.74f)),
+        outlineVariant = outlineVariant.toward(t(0.22f, 0.22f)),
+    ) else copy(
+        background = background.toward(t(0.45f, 0.975f)),
+        surface = surface.toward(t(0.45f, 0.975f)),
+        surfaceContainerLowest = surfaceContainerLowest.toward(t(0.45f, 0.99f)),
+        surfaceContainerLow = surfaceContainerLow.toward(t(0.40f, 0.95f)),
+        surfaceContainer = surfaceContainer.toward(t(0.40f, 0.93f)),
+        surfaceContainerHigh = surfaceContainerHigh.toward(t(0.38f, 0.91f)),
+        surfaceContainerHighest = surfaceContainerHighest.toward(t(0.36f, 0.88f)),
+        surfaceVariant = surfaceVariant.toward(t(0.36f, 0.89f)),
+        secondaryContainer = secondaryContainer.toward(t(0.60f, 0.86f)),
+        onSecondaryContainer = onSecondaryContainer.toward(t(0.60f, 0.16f)),
+        onSurfaceVariant = onSurfaceVariant.toward(t(0.18f, 0.34f)),
+        outlineVariant = outlineVariant.toward(t(0.25f, 0.80f)),
+    )
 }
 
 /** text on the accent: black on a light one, white on a deep one */
@@ -126,18 +176,28 @@ fun ChannelTint(app: AppState, id: String, banner: String?) {
 
 /**
  * Around the whole app: the page's colour, if it has one, as the accent and as the colour of the main
- * buttons (Subscribe), faded in and out as the page comes and goes.
+ * buttons (Subscribe), and in its shades the background, bars, cards and menus (Perfect Tube), faded in
+ * and out as the page comes and goes.
  */
 @Composable
 fun PageTint(app: AppState, content: @Composable () -> Unit) {
     val want = app.pageAccent
     val base = accent
     val shown by animateColorAsState(want ?: base, tween(Motion.LONG), label = "pageAccent")
-    val tinted = want != null || shown != base
+    // how far the channel's shades have come in: 1 on its page, back to 0 as it goes
+    val deep by animateFloatAsState(if (want != null) 1f else 0f, tween(Motion.LONG), label = "pageShades")
+    // the last channel colour, so its shades fade out in that colour (not in the red coming back)
+    val last = remember { mutableStateOf<Color?>(null) }
+    val seed = want ?: last.value
+    SideEffect { if (want != null) last.value = want }
+    val tinted = want != null || shown != base || deep > 0f
     val scheme = MaterialTheme.colorScheme
+    val toned = seed?.let { scheme.tonedBy(it, deep) } ?: scheme
+    // Android: the strip under the status bar is outside the app; it takes the page's background too
+    SideEffect { app.pageBg = if (tinted && deep > 0f) toned.background else null }
     // the same tree with or without a colour, so nothing under it starts over when a channel opens or closes
     MaterialTheme(
-        colorScheme = if (tinted) scheme.copy(primary = shown, onPrimary = onAccent(shown)) else scheme,
+        colorScheme = if (tinted) toned.copy(primary = shown, onPrimary = onAccent(shown)) else scheme,
         typography = MaterialTheme.typography, shapes = MaterialTheme.shapes,
     ) {
         CompositionLocalProvider(LocalAccent provides if (tinted) shown else null, content = content)

@@ -164,14 +164,16 @@ private fun Home2(app: AppState, items: List<Item>, loading: Boolean, onEnd: sus
     }
     // the rows already shown arrive once, not again each time they scroll back into view
     val seen = remember { HashSet<Any>() }
-    Refreshable(app, refresh, atTop = { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }, toTop = {
+    // Perfect Tube: Frosted glass, the rows pass under the bars (Glass.kt)
+    val under = rememberUnderBars()
+    Refreshable(app, refresh, indicatorTop = under.top, atTop = { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }, toTop = {
         if (list.firstVisibleItemIndex > 6) list.scrollToItem(6)
         list.animateScrollToItem(0)
     }) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().then(under.watch)) {
         val edge = if (phone) 16.dp else 28.dp
         val cols = if (phone) 1 else ((maxWidth - edge * 2) / 320.dp).toInt().coerceAtLeast(1)
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = under.top, bottom = 32.dp + under.bottom)) {
             item(key = "head") { Column(Modifier.padding(horizontal = if (phone) 0.dp else edge - 12.dp)) { header() } }
             if (app.platform.touch || app.platform.tv) item(key = "hello") { Greeting(app, edge) }
             item(key = "continue") { Column(Modifier.padding(start = if (phone) 0.dp else edge - 4.dp, top = 8.dp)) { ContinueRow(app, forYou = false) } }
@@ -212,11 +214,13 @@ private fun YtFeed(app: AppState, items: List<Item>, loading: Boolean, onEnd: su
             if (last >= list.layoutInfo.totalItemsCount - 4) scope.launch { onEnd() }
         }
     }
-    Refreshable(app, refresh, atTop = { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }, toTop = {
+    // Perfect Tube: Frosted glass, the videos pass under the bars (Glass.kt)
+    val under = rememberUnderBars()
+    Refreshable(app, refresh, indicatorTop = under.top, atTop = { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }, toTop = {
         if (list.firstVisibleItemIndex > 6) list.scrollToItem(6)
         list.animateScrollToItem(0)
     }) {
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize().then(under.watch), state = list, contentPadding = PaddingValues(top = under.top, bottom = 24.dp + under.bottom)) {
             item(key = "head") { header() }
             for ((i, v) in videos.withIndex()) {
                 if (i == 2) item(key = "shorts") { ShortsShelf(app, 12.dp) }

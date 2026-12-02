@@ -105,6 +105,8 @@ data class Settings(
     val hideLogo: Boolean = false,
     /** Perfect Tube: a channel's page takes the colours of its banner */
     val channelTheme: Boolean = true,
+    /** Perfect Tube: the bars, the mini player, the messages and the ⋮ menu show the page blurred behind them (phones) */
+    val glass: Boolean = true,
     /** Perfect Tube: the favourite channels (a heart on their page), whose new videos open Home as "Today's digest" */
     val favChannels: List<String> = emptyList(),
     /** Perfect Tube: "Today's digest" at the top of Home */

@@ -560,6 +560,10 @@ private fun SettingsRows(
         r.row("display", tr("Channel colours") + " theme banner colour color channel") {
             Toggle(tr("Channel colours"), tr("A channel's page takes the colours of its banner"), s.channelTheme) { b -> set { it.copy(channelTheme = b) } }
         }
+        // Perfect Tube: the page blurred behind the bars (Glass.kt); phones only
+        if (compact && app.platform.touch && !app.platform.tv) r.row("display", tr("Frosted glass") + " glass blur frosted transparent bar") {
+            Toggle(tr("Frosted glass"), tr("The bars, the mini player, messages and menus show the page blurred behind them"), s.glass) { b -> set { it.copy(glass = b) } }
+        }
         r.row("display", tr("Logo in the top bar") + " logo", advanced = true) {
             Toggle(tr("Logo in the top bar"), tr("The TubeHaus name and house at the top"), !s.hideLogo) { b -> set { it.copy(hideLogo = !b) } }
         }

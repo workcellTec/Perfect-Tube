@@ -222,7 +222,10 @@ internal val PT_BR by lazy { mapOf(
     "Its new videos will open Home, in Today's digest" to "Os vídeos novos dele vão abrir o Início, no Resumo do dia",
     "New videos from your favourite channels at the top of Home" to "Vídeos novos dos seus canais favoritos no topo do Início",
     "Channel colours" to "Tema por canal",
-    "A channel's page takes the colours of its banner" to "A página de um canal fica com as cores do banner dele",
+    "A channel's page takes the colours of its banner" to "O fundo, as barras, o mini player e os menus ficam com as cores do banner do canal",
+    "Frosted glass" to "Vidro fosco",
+    "The bars, the mini player, messages and menus show the page blurred behind them" to
+        "As barras, o mini player, os avisos e os menus mostram a página desfocada atrás deles",
     "Switch account" to "Trocar conta",
 
     // Textos em constantes (o pt-br-faltando.py só acha literais dentro de tr())
