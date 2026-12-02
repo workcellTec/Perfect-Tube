@@ -94,15 +94,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.name }}
         run: |
-          # notas: o título de cada commit deste push (sem o push, o último commit)
-          changes=$(jq -r '.commits[]?.message | split("\n")[0]' "$GITHUB_EVENT_PATH" | sed 's/^/- /')
-          [ -n "$changes" ] || changes="- $(git log -1 --pretty=%s)"
-          printf '### Novidades\n%s\n' "$changes" > notes.md
+          # notas: título e itens de cada commit deste push (sem o push, o último commit); o app mostra no aviso de atualização
+          python3 tools/notas-da-versao.py "$GITHUB_EVENT_PATH" "$(git log -1 --format=%B)" > notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
 
           gh release view latest >/dev/null 2>&1 || gh release create latest --prerelease \
             --title "Perfect Tube (última build)" --notes "Build automática da branch perfect-tube." --target "$GITHUB_SHA"
           gh release upload latest PerfectTube.apk --clobber
-          gh release edit latest --notes "Build automática da branch perfect-tube. Versão $VERSION."
+          { echo "Perfect Tube $VERSION, build automática da branch perfect-tube."; echo; cat notes.md; } > latest.md
+          gh release edit latest --notes-file latest.md
 
           # release da versão: o atualizador do app procura aqui (um único .apk por release)
           gh release create "perfect-v$VERSION" "PerfectTube-$VERSION.apk" --target "$GITHUB_SHA" \

@@ -50,7 +50,21 @@ O workflow `perfect-tube.yml` roda a cada push na `perfect-tube`:
 2. Assina com a chave fixa dos Secrets `PERFECT_TUBE_KEYSTORE_BASE64`, `PERFECT_TUBE_KEYSTORE_PASSWORD` e,
    opcional, `PERFECT_TUBE_KEY_ALIAS` (padrão `perfecttube`). Sem eles, usa a chave de debug do cache do Actions.
 3. Publica `PerfectTube.apk` na release `latest` e cria a release `perfect-v<versão>` com as notas em
-   "### Novidades" (o app mostra essa seção). Guarda as 5 últimas.
+   "### Novidades" (o app mostra essa seção no aviso de atualização). Guarda as 5 últimas.
+
+### Notas de versão
+
+`tools/notas-da-versao.py` monta as Novidades a partir dos commits do push. Por isso, cada commit (ou o
+título e a descrição do PR, no squash) é escrito para quem usa o app, em português:
+
+```
+Título curto do que mudou para o usuário
+
+- Um item por mudança que dá para ver ou sentir no app.
+  Linhas continuadas com dois espaços na frente viram parte do mesmo item.
+```
+
+O título vira um item em negrito, os itens "- " viram subitens. "(#N)" e linhas de assinatura saem.
 
 Trocar a chave obriga a desinstalar o app uma vez. Nunca coloque a keystore nem senhas no repositório.
 
