@@ -59,6 +59,14 @@ object Clients {
         "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
         mapOf("deviceMake" to "Apple", "deviceModel" to "iPhone16,2", "osName" to "iPhone", "osVersion" to "18.3.2.22D82"),
     )
+    /**
+     * Perfect Tube: o site no Safari de um Mac. Só pela conta Google ([YouTube.useAccount]): com ela, a resposta traz a
+     * playlist HLS do vídeo, que toca sem o token que os outros formatos do site pedem (como o web_safari do yt-dlp)
+     */
+    val WEB_SAFARI = Client(
+        "WEB", "2.20260708.00.00", 1,
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)",
+    )
     /** YouTube Music's web site: albums and artists (its songs and charts are Premium-only in some countries) */
     val MUSIC = Client(
         "WEB_REMIX", "1.20261104.00.00", 67,
