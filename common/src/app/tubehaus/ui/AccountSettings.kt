@@ -58,85 +58,88 @@ internal fun GoogleAccountItems(app: AppState) {
     var leaving by remember { mutableStateOf(false) }
     var confirmWrite by remember { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (!v.signedIn) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(44.dp).clip(CircleShape).background(c.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-                    Icon(Sym.Person.outline, null, Modifier.size(22.dp), tint = c.onSurfaceVariant)
+    // uma coluna só: a linha das Configurações (Segment) é uma Box, que empilharia as partes umas sobre as outras
+    Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (!v.signedIn) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(c.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                        Icon(Sym.Person.outline, null, Modifier.size(22.dp), tint = c.onSurfaceVariant)
+                    }
+                    Column(Modifier.padding(start = 14.dp)) {
+                        Text(t("No account connected"), style = MaterialTheme.typography.titleSmall)
+                        Text(t("Sign in to bring your subscriptions, likes, playlists, history and YouTube's recommendations."),
+                            fontSize = 13.sp, lineHeight = 19.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
+                    }
                 }
-                Column(Modifier.padding(start = 14.dp)) {
-                    Text(t("No account connected"), style = MaterialTheme.typography.titleSmall)
-                    Text(t("Sign in to bring your subscriptions, likes, playlists, history and YouTube's recommendations."),
-                        fontSize = 13.sp, lineHeight = 19.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
+                Button(
+                    onClick = {
+                        busy = true
+                        acc.signIn { err -> busy = false; if (err.isNotEmpty()) app.toast(err) else { app.toast(t("Account connected")); HomeCtl.changed() } }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.onSurface, contentColor = c.surface),
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = c.surface)
+                    else Text(t("Sign in with your Google account"), fontWeight = FontWeight.Bold)
                 }
-            }
-            Button(
-                onClick = {
-                    busy = true
-                    acc.signIn { err -> busy = false; if (err.isNotEmpty()) app.toast(err) else { app.toast(t("Account connected")); HomeCtl.changed() } }
-                },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.onSurface, contentColor = c.surface),
-            ) {
-                if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = c.surface)
-                else Text(t("Sign in with your Google account"), fontWeight = FontWeight.Bold)
-            }
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(Sym.Lock.outline, null, Modifier.size(18.dp).padding(top = 1.dp), tint = c.onSurfaceVariant)
-                Text(t("You type your password on Google's page; the app never sees it. The session stays encrypted on this device and is only sent to YouTube."),
-                    fontSize = 13.sp, lineHeight = 19.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 10.dp))
-            }
-            if (v.prefs.expired) Text(t("Google ended your account's session. Sign in again."), fontSize = 13.sp, color = c.error)
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(52.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
-                    Text(v.name.take(1).uppercase(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    if (v.photo.isNotEmpty()) Img(v.photo, Modifier.size(52.dp).clip(CircleShape))
+                Row(verticalAlignment = Alignment.Top) {
+                    Icon(Sym.Lock.outline, null, Modifier.size(18.dp).padding(top = 1.dp), tint = c.onSurfaceVariant)
+                    Text(t("You type your password on Google's page; the app never sees it. The session stays encrypted on this device and is only sent to YouTube."),
+                        fontSize = 13.sp, lineHeight = 19.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 10.dp))
                 }
-                Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text(v.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (v.email.isNotEmpty()) Text(v.email, fontSize = 13.sp, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(syncLine(v.syncing, v.prefs.lastSync), fontSize = 13.sp, color = if (v.error.isEmpty()) accent else c.error, modifier = Modifier.padding(top = 2.dp))
+                if (v.prefs.expired) Text(t("Google ended your account's session. Sign in again."), fontSize = 13.sp, color = c.error)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(52.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
+                        Text(v.name.take(1).uppercase(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        if (v.photo.isNotEmpty()) Img(v.photo, Modifier.size(52.dp).clip(CircleShape))
+                    }
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text(v.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (v.email.isNotEmpty()) Text(v.email, fontSize = 13.sp, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(syncLine(v.syncing, v.prefs.lastSync), fontSize = 13.sp, color = if (v.error.isEmpty()) accent else c.error, modifier = Modifier.padding(top = 2.dp))
+                    }
                 }
-            }
-            if (v.error.isNotEmpty()) Text(v.error, fontSize = 13.sp, color = c.error)
-            OutlinedButton(onClick = { acc.syncNow() }, enabled = !v.syncing, modifier = Modifier.fillMaxWidth().height(46.dp)) {
-                if (v.syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Text(t("Sync now"), fontWeight = FontWeight.SemiBold)
+                if (v.error.isNotEmpty()) Text(v.error, fontSize = 13.sp, color = c.error)
+                OutlinedButton(onClick = { acc.syncNow() }, enabled = !v.syncing, modifier = Modifier.fillMaxWidth().height(46.dp)) {
+                    if (v.syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text(t("Sync now"), fontWeight = FontWeight.SemiBold)
+                }
             }
         }
-    }
-    if (v.signedIn) {
-        Text(t("Bring from the account"), color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 4.dp))
-        Toggle(t("Subscriptions"), t("Added to the ones in the app"), v.prefs.subs) { b -> acc.updatePrefs { it.copy(subs = b) } }
-        Toggle(t("Likes and Watch later"), t("They become lists in the Library"), v.prefs.lists) { b -> acc.updatePrefs { it.copy(lists = b) } }
-        Toggle(t("Playlists"), t("Yours and the ones you saved"), v.prefs.playlists) { b -> acc.updatePrefs { it.copy(playlists = b) } }
-        Toggle(t("History"), if (historyOff) t("Off while the app's watch history is paused") else t("Teaches the app's recommendations"),
-            v.prefs.hist && !historyOff, enabled = !historyOff) { b -> acc.updatePrefs { it.copy(hist = b) } }
-        Toggle(t("YouTube's recommendations"), t("They go into Home, as set in Feeds & focus"), v.prefs.home) { b ->
-            acc.updatePrefs { it.copy(home = b) }; HomeCtl.changed()
-        }
-        Text(t("Take to the account"), color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 8.dp))
-        Toggle(t("Reflect on YouTube"), t("What you do in the app also changes on your account"), v.prefs.write) { b ->
-            if (b) confirmWrite = true else acc.setWrite(false)
-        }
-        if (v.prefs.write) {
-            Toggle(t("Subscriptions"), t("Subscribe and unsubscribe"), v.prefs.wSubs) { b -> acc.updatePrefs { it.copy(wSubs = b) } }
-            Toggle(t("Likes and \"Dislike\""), t("Videos, Shorts and songs"), v.prefs.wRates) { b -> acc.updatePrefs { it.copy(wRates = b) } }
-            Toggle(tr("Watch later"), t("Save and remove"), v.prefs.wWl) { b -> acc.updatePrefs { it.copy(wWl = b) } }
-            Toggle(t("Playlists"), t("Only yours that are on the account"), v.prefs.wPl) { b -> acc.updatePrefs { it.copy(wPl = b) } }
-            Toggle(t("History"), if (historyOff) t("Off while the app's watch history is paused") else t("A video watched for 30 s goes into the account's history"),
-                v.prefs.wHist && !historyOff, enabled = !historyOff) { b -> acc.updatePrefs { it.copy(wHist = b) } }
-            if (v.pending > 0) Text(t("{n} changes waiting to go to the account").replace("{n}", "${v.pending}"),
-                fontSize = 13.sp, color = Color(0xFFE8C26A), modifier = Modifier.padding(start = 20.dp, top = 4.dp))
-            if (v.prefs.refused > 0) Text(t("{n} changes weren't accepted by YouTube").replace("{n}", "${v.prefs.refused}"),
-                fontSize = 13.sp, color = c.error, modifier = Modifier.padding(start = 20.dp, top = 4.dp))
-        }
-        Note(if (v.prefs.write) t("Each change goes to the account a few seconds later (time for \"Undo\"). \"Unsubscribe from all\" and imports stay in the app only. Videos keep playing without the account.")
-            else t("The app only reads the account. Nothing you do here changes anything on YouTube, and videos play without the account."))
-        TextButton(onClick = { leaving = true }, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)) {
-            Text(t("Sign out of the account"), color = c.error, fontWeight = FontWeight.SemiBold)
+        if (v.signedIn) {
+            Text(t("Bring from the account"), color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 4.dp))
+            Toggle(t("Subscriptions"), t("Added to the ones in the app"), v.prefs.subs) { b -> acc.updatePrefs { it.copy(subs = b) } }
+            Toggle(t("Likes and Watch later"), t("They become lists in the Library"), v.prefs.lists) { b -> acc.updatePrefs { it.copy(lists = b) } }
+            Toggle(t("Playlists"), t("Yours and the ones you saved"), v.prefs.playlists) { b -> acc.updatePrefs { it.copy(playlists = b) } }
+            Toggle(t("History"), if (historyOff) t("Off while the app's watch history is paused") else t("Teaches the app's recommendations"),
+                v.prefs.hist && !historyOff, enabled = !historyOff) { b -> acc.updatePrefs { it.copy(hist = b) } }
+            Toggle(t("YouTube's recommendations"), t("They go into Home, as set in Feeds & focus"), v.prefs.home) { b ->
+                acc.updatePrefs { it.copy(home = b) }; HomeCtl.changed()
+            }
+            Text(t("Take to the account"), color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 8.dp))
+            Toggle(t("Reflect on YouTube"), t("What you do in the app also changes on your account"), v.prefs.write) { b ->
+                if (b) confirmWrite = true else acc.setWrite(false)
+            }
+            if (v.prefs.write) {
+                Toggle(t("Subscriptions"), t("Subscribe and unsubscribe"), v.prefs.wSubs) { b -> acc.updatePrefs { it.copy(wSubs = b) } }
+                Toggle(t("Likes and \"Dislike\""), t("Videos, Shorts and songs"), v.prefs.wRates) { b -> acc.updatePrefs { it.copy(wRates = b) } }
+                Toggle(tr("Watch later"), t("Save and remove"), v.prefs.wWl) { b -> acc.updatePrefs { it.copy(wWl = b) } }
+                Toggle(t("Playlists"), t("Only yours that are on the account"), v.prefs.wPl) { b -> acc.updatePrefs { it.copy(wPl = b) } }
+                Toggle(t("History"), if (historyOff) t("Off while the app's watch history is paused") else t("A video watched for 30 s goes into the account's history"),
+                    v.prefs.wHist && !historyOff, enabled = !historyOff) { b -> acc.updatePrefs { it.copy(wHist = b) } }
+                if (v.pending > 0) Text(t("{n} changes waiting to go to the account").replace("{n}", "${v.pending}"),
+                    fontSize = 13.sp, color = Color(0xFFE8C26A), modifier = Modifier.padding(start = 20.dp, top = 4.dp))
+                if (v.prefs.refused > 0) Text(t("{n} changes weren't accepted by YouTube").replace("{n}", "${v.prefs.refused}"),
+                    fontSize = 13.sp, color = c.error, modifier = Modifier.padding(start = 20.dp, top = 4.dp))
+            }
+            Note(if (v.prefs.write) t("Each change goes to the account a few seconds later (time for \"Undo\"). \"Unsubscribe from all\" and imports stay in the app only. Videos keep playing without the account.")
+                else t("The app only reads the account. Nothing you do here changes anything on YouTube, and videos play without the account."))
+            TextButton(onClick = { leaving = true }, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)) {
+                Text(t("Sign out of the account"), color = c.error, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
     if (confirmWrite) AlertDialog(
