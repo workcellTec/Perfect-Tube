@@ -307,6 +307,9 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
     /** a Short opened from a list: the Shorts player starts on it (then goes on with others) */
     var shortFirst: Video? = null
 
+    /** Perfect Tube: the open channel's banner colour, which the whole app takes while it shows (ChannelTheme.kt) */
+    var pageAccent by mutableStateOf<androidx.compose.ui.graphics.Color?>(null)
+
     fun watch(v: Video, queue: List<Video> = emptyList()) {
         // a middle click: in a window of its own
         if (NewWindow.next && !v.short) { NewWindow.next = false; if (platform.newWindow(v, queue)) return }

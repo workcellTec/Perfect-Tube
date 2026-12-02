@@ -408,19 +408,37 @@ private fun YouPage(app: AppState, lib: app.tubehaus.data.Library, downloads: St
     val profile = app.store.settings.value.profile
     val hide = app.store.settings.value.hideThumbs
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        // who: the profile in use (Settings > Profiles), as YouTube shows the account
+        // who: the Google account when one is connected (its picture and name, as YouTube's "You"), else the
+        // profile in use (Settings > Profiles); then the account's shortcuts as pills
         item {
-            Row(Modifier.fillMaxWidth().clickable { app.go(Screen.Learned) }.padding(horizontal = 16.dp, vertical = 12.dp),
+            val acct by app.account.view.collectAsState()
+            val google = acct.available && acct.signedIn
+            Row(Modifier.fillMaxWidth().clickable { app.go(if (google) Screen.SettingsPage("data") else Screen.Learned) }.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                Box(Modifier.size(72.dp).clip(androidx.compose.foundation.shape.CircleShape)
                     .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(BrandRed, BrandRedDeep))), contentAlignment = Alignment.Center) {
-                    Text((profile.ifEmpty { APP_NAME }).take(1).uppercase(), color = androidx.compose.ui.graphics.Color.White,
-                        fontSize = 28.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    val who = if (google) acct.name else profile
+                    Text((who.ifEmpty { APP_NAME }).take(1).uppercase(), color = androidx.compose.ui.graphics.Color.White,
+                        fontSize = 30.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    if (google && acct.photo.isNotEmpty()) Avatar(acct.photo, 72)
                 }
                 Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                    Text(profile.ifEmpty { tr("You") }, style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
-                    Text(tr("What TubeHaus learned about you") + " ›", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1)
+                    Text(if (google) acct.name.ifEmpty { acct.email } else profile.ifEmpty { tr("You") }, style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (google) listOf(acct.handle, acct.email).filter { it.isNotEmpty() }.take(1).joinToString() + " · " + AccountText.t("Google account") + " ›"
+                        else tr("What TubeHaus learned about you") + " ›",
+                        style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                 }
+            }
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+                if (app.store.people.value.names.size > 1 || google) item { YouPill(Sym.SwapVert.outline, tr("Switch account")) { app.go(Screen.SettingsPage("data")) } }
+                if (acct.available) item {
+                    YouPill(Sym.Person.outline, if (google) AccountText.t("Google account") else AccountText.t("Sign in with your Google account")) { app.go(Screen.SettingsPage("data")) }
+                }
+                if (google) item { YouPill(Sym.Replay.outline, if (acct.syncing) AccountText.t("Syncing…") else AccountText.t("Sync now")) { app.account.syncNow() } }
+                item { YouPill(Sym.Settings.outline, tr("Settings")) { app.go(Screen.Settings) } }
             }
         }
         // History
@@ -490,6 +508,19 @@ private fun YouPage(app: AppState, lib: app.tubehaus.data.Library, downloads: St
             YouRow(Sym.Bolt.outline, tr("Your benefits"), tr("No ads, background play, downloads and more")) { app.go(Screen.Perks) }
             YouRow(Sym.SwapVert.outline, tr("Import and export")) { app.go(Screen.SettingsPage("data")) }
         }
+    }
+}
+
+/** a grey pill with an icon and a label, the shortcuts under the account on "You" */
+@Composable
+private fun YouPill(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.height(36.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(18.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
     }
 }
 

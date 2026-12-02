@@ -95,6 +95,8 @@ fun ChannelScreen(app: AppState, id: String, name: String) {
     var draft by remember { mutableStateOf("") }
     var about by remember { mutableStateOf(false) }
     head?.let { h -> if (about) ChannelAboutSheet(app, h) { about = false } }
+    // Perfect Tube: the app takes the banner's colour while this channel is in front (ChannelTheme.kt)
+    ChannelTint(app, id, head?.banner)
     val tabs = head?.tabs.orEmpty().filter { it.kind != "store" && !(app.noShorts && it.kind == "shorts") }
     val kind = when {
         query != null -> "search"
@@ -203,6 +205,7 @@ private fun ChannelHeader(app: AppState, id: String, name: String, h: ChannelPag
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             SubscribeButton(id, h?.name ?: name, h?.avatar ?: "", app)
+            FavoriteButton(app, id)
             AutoSaveButton(app, id)
             OutlinedButton(onClick = { app.share(h?.name ?: name, channelLink(id, h?.handle ?: "")) },
                 contentPadding = PaddingValues(horizontal = 14.dp), modifier = Modifier.height(36.dp)) {

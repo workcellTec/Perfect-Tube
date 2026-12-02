@@ -12,13 +12,18 @@ on:
   push:
     branches: [perfect-tube]
     paths-ignore: ['**.md']
+  # um PR para a perfect-tube só compila (o APK fica nos artefatos da execução); nada é publicado
+  pull_request:
+    branches: [perfect-tube]
+    paths-ignore: ['**.md']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: perfect-tube-apk
+  # os PRs têm a fila deles, para não segurar a publicação
+  group: perfect-tube-apk-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'publicar' }}
   cancel-in-progress: false
 
 jobs:
@@ -90,6 +95,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publicar
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.name }}

@@ -207,6 +207,23 @@ internal val PT_BR by lazy { mapOf(
     "Each try to load a video: the way, YouTube's answer, the network and IPv4 or IPv6" to "Cada tentativa de abrir um vídeo: o jeito usado, a resposta do YouTube, a rede e se foi IPv4 ou IPv6",
     "Nothing yet: play a video and come back." to "Nada ainda: abra um vídeo e volte aqui.",
 
+    // Novas telas: Resumo do dia, Favorito, Tema por canal, tela Você
+    "Today's digest" to "Resumo do dia",
+    "{n} new · {c} channels" to "{n} novos · {c} canais",
+    "New since yesterday from your favourite channels" to "Novidades desde ontem dos seus canais favoritos",
+    "From the channels you watch most. Tap the heart on a channel's page to pick your favourites." to
+        "Dos canais que você mais assiste. Toque no coração na página de um canal para escolher seus favoritos.",
+    "Watch all in a row" to "Assistir tudo em sequência",
+    "Watch now" to "Assistir agora",
+    "Saved" to "Salvo",
+    "Favourite" to "Favorito",
+    "Removed from favourites" to "Removido dos favoritos",
+    "Its new videos will open Home, in Today's digest" to "Os vídeos novos dele vão abrir o Início, no Resumo do dia",
+    "New videos from your favourite channels at the top of Home" to "Vídeos novos dos seus canais favoritos no topo do Início",
+    "Channel colours" to "Tema por canal",
+    "A channel's page takes the colours of its banner" to "A página de um canal fica com as cores do banner dele",
+    "Switch account" to "Trocar conta",
+
     // Textos em constantes (o pt-br-faltando.py só acha literais dentro de tr())
     BOT_CHECK to "O YouTube está bloqueando esta rede (pede login). Espere uns minutos e tente de novo, ou use outra rede. Detalhes em Configurações → Player → Diagnóstico do player.",
     KIDS_TIME_UP to "Por hoje é só: o tempo de vídeo do modo infantil acabou.",

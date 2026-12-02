@@ -103,6 +103,12 @@ data class Settings(
     val hideMusicTab: Boolean = false,
     val hideCastButton: Boolean = false,
     val hideLogo: Boolean = false,
+    /** Perfect Tube: a channel's page takes the colours of its banner */
+    val channelTheme: Boolean = true,
+    /** Perfect Tube: the favourite channels (a heart on their page), whose new videos open Home as "Today's digest" */
+    val favChannels: List<String> = emptyList(),
+    /** Perfect Tube: "Today's digest" at the top of Home */
+    val dailyDigest: Boolean = true,
     /** the computer: pages added to the side menu below its tabs, in RAIL_EXTRAS' order ("wl", "history", ...) */
     val railExtra: List<String> = emptyList(),
     val speed: Float = 1f,

@@ -30,16 +30,20 @@ val BrandRedDeep = Color(0xFFD70F2E)
 /** the TubeHaus teal (the house in the logo); on a TV it marks what the remote has selected */
 val Teal = Color(0xFF2DD4BF)
 
+/** Perfect Tube: a page's own accent in place of the red (a channel's banner colours, ChannelTheme.kt); null = the red */
+val LocalAccent = androidx.compose.runtime.compositionLocalOf<Color?> { null }
+
 /** the red of "you are here", of links and of switches that are on, in every look: deeper on a light page */
 val accent: Color
-    @Composable @ReadOnlyComposable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) BrandRed else BrandRedDeep
+    @Composable @ReadOnlyComposable get() = LocalAccent.current
+        ?: if (MaterialTheme.colorScheme.background.luminance() < 0.5f) BrandRed else BrandRedDeep
 
 /** the soft colour behind the open tab and the chosen section (--acc-soft): grey in TubeHaus 1.5, as YouTube's; a soft red elsewhere */
 val accentSoft: Color
     @Composable @ReadOnlyComposable get() = when {
         LocalLook.current == 3 -> if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.07f)
-        MaterialTheme.colorScheme.background.luminance() < 0.5f -> BrandRed.copy(alpha = 0.18f)
-        else -> BrandRedDeep.copy(alpha = 0.12f)
+        MaterialTheme.colorScheme.background.luminance() < 0.5f -> (LocalAccent.current ?: BrandRed).copy(alpha = 0.18f)
+        else -> (LocalAccent.current ?: BrandRedDeep).copy(alpha = 0.12f)
     }
 
 /** Settings → Design: 0 classic, 1 cards, 2 glass, 3 TubeHaus 1.5 */
