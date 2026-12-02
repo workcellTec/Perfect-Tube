@@ -92,7 +92,7 @@ class NearbyHub(private val app: AppState) {
     fun myName(): String {
         val s = app.store.settings.value
         if (s.nearName.isNotEmpty()) return s.nearName
-        val base = when (kind()) { "tv" -> "TV"; "pc" -> "PC"; "tablet" -> "iPad"; else -> "Phone" }
+        val base = when (kind()) { "tv" -> "TV"; "pc" -> "PC"; "tablet" -> "iPad"; else -> tr("Phone") }
         return base + " · " + myId().take(4).uppercase()
     }
 

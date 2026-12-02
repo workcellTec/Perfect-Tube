@@ -332,7 +332,7 @@ class Playback(private val app: AppState) {
                 error = when (e.kind) {
                     YtError.Kind.LOGIN -> tr(BOT_CHECK)
                     YtError.Kind.AGE -> tr("This video has an age check, and YouTube only shows it to a signed-in account. You can watch it on YouTube.")
-                    else -> e.message
+                    else -> e.message?.let { tr(it) }
                 }
                 // in a playlist or the queue, one that can't play here gives way to the next after a moment
                 if ((e.kind == YtError.Kind.AGE || e.kind == YtError.Kind.UNAVAILABLE) && queue.isNotEmpty()) {
