@@ -107,10 +107,14 @@ data class Settings(
     val channelTheme: Boolean = true,
     /** Perfect Tube: the bars, the mini player, the messages and the ⋮ menu show the page blurred behind them (phones) */
     val glass: Boolean = true,
+    /** Perfect Tube: the video cards' title area glows in the colours of their picture */
+    val ambilight: Boolean = true,
     /** Perfect Tube: the favourite channels (a heart on their page), whose new videos open Home as "Today's digest" */
     val favChannels: List<String> = emptyList(),
     /** Perfect Tube: "Today's digest" at the top of Home */
     val dailyDigest: Boolean = true,
+    /** the digest's "how to pick favourites" message was shown once */
+    val digestTipShown: Boolean = false,
     /** the computer: pages added to the side menu below its tabs, in RAIL_EXTRAS' order ("wl", "history", ...) */
     val railExtra: List<String> = emptyList(),
     val speed: Float = 1f,

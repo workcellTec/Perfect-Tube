@@ -24,7 +24,7 @@ import dev.chrisbanes.haze.hazeEffect
 
 // Perfect Tube: "Vidro fosco". On a phone the bottom bar, the mini player, the top bar, the messages and the
 // video's ⋮ menu show the page blurred behind them (Haze: Android 12 and newer blur; older ones get the same
-// colour almost opaque instead). The page is the source (Shell: hazeSource) and runs under the bars; a list that
+// colour almost opaque instead). The page is the source (Shell: hazeSource) and, on a phone, glass or not, runs under the bars; a list that
 // fills the page keeps its own room for them ([BarRoom]), any other page keeps the bars' room around it as before.
 // Settings → Appearance turns it off.
 
@@ -33,6 +33,12 @@ val GLASS_BLUR: Dp = 34.dp
 
 /** the page's blur, on a phone with Frosted glass on; null everywhere else (no glass: the old solid colours) */
 val LocalHaze = staticCompositionLocalOf<HazeState?> { null }
+
+/**
+ * the open video page's blur, for the player's settings menu (a phone with Frosted glass on): the page under
+ * the video is its source. The picture itself is drawn by Android apart and doesn't show in it
+ */
+val LocalPlayerHaze = staticCompositionLocalOf<HazeState?> { null }
 
 /** the bars' room on a page that runs under them; null when the page doesn't */
 val LocalBarRoom = staticCompositionLocalOf<BarRoom?> { null }
@@ -77,8 +83,8 @@ fun rememberUnderBars(): UnderBars {
  * (setting off, a tablet, a computer, a TV) it is the plain colour, as before.
  */
 @Composable
-fun Modifier.glass(tint: Color, alpha: Float = 0.58f, blur: Dp = GLASS_BLUR): Modifier {
-    val haze = LocalHaze.current ?: return this.background(tint)
+fun Modifier.glass(tint: Color, alpha: Float = 0.58f, blur: Dp = GLASS_BLUR, haze: HazeState? = LocalHaze.current): Modifier {
+    if (haze == null) return this.background(tint)
     val page = androidx.compose.material3.MaterialTheme.colorScheme.background
     return this.hazeEffect(
         haze,

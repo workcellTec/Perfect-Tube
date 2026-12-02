@@ -98,7 +98,8 @@ fun TopTabs(app: AppState) {
     }
     var more by remember { mutableStateOf(false) }
     val open = screens.indexOfFirst { it.first == root }.let { if (onHome) -1 else it.coerceAtLeast(0) }
-    // pills in a row that scrolls sideways, the open one filled (the web 1.0's tabs)
+    // pills in a row that scrolls sideways, the open one filled (the web 1.0's tabs); a phone's are glass pills
+    androidx.compose.runtime.CompositionLocalProvider(LocalGlassChips provides (LocalCompact.current && app.platform.touch && !app.platform.tv)) {
     androidx.compose.foundation.layout.Row(
         Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())
             .padding(horizontal = if (LocalCompact.current) 12.dp else 16.dp, vertical = 6.dp),
@@ -122,7 +123,7 @@ fun TopTabs(app: AppState) {
             }
         }
         if (onHome) Chip(!app.discover, onClick = { HomeCtl.show(false) }, label = tr("All"))
-        screens.forEachIndexed { i, (s, label) -> TopTab(i == open, label) { app.go(s) } }
+        screens.forEachIndexed { i, (s, label) -> TopTab(i == open, label, live = s == Screen.Topic("Live")) { app.go(s) } }
         // the desktop keeps the row to the pages, as YouTube's site: region and profiles are in Settings, and All again is a fresh feed
         if (onHome && (app.platform.touch || app.platform.tv)) {
             // a thin line between the pages and the feed's own settings
@@ -133,10 +134,11 @@ fun TopTabs(app: AppState) {
             if (!app.platform.touch || app.platform.tv) Chip(false, onClick = { HomeCtl.fresh() }, label = tr("Refresh"), icon = Sym.Replay.outline)
         }
     }
+    }
 }
 
 /** one of the top tabs: a pill, the open one filled with the text colour */
 @Composable
-private fun TopTab(selected: Boolean, label: String, onClick: () -> Unit) {
-    Chip(selected, onClick = onClick, label = label, icon = null)
+private fun TopTab(selected: Boolean, label: String, live: Boolean = false, onClick: () -> Unit) {
+    Chip(selected, onClick = onClick, label = label, icon = null, live = live)
 }

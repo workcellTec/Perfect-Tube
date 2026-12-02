@@ -8,6 +8,7 @@ import app.tubehaus.engine.Dislikes
 import app.tubehaus.engine.Details
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.ModalBottomSheet
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
@@ -953,7 +954,7 @@ private val MINI_R = 14.dp
  * surface underneath, a native view on every system, follows it exactly.
  */
 @Composable
-fun WatchSheet(app: AppState, expanded: Boolean, barPx: Int) {
+fun WatchSheet(app: AppState, expanded: Boolean, barPx: () -> Int) {
     val pb = app.playback
     val v = pb.video ?: return
     val scope = rememberCoroutineScope()
@@ -981,7 +982,7 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: Int) {
         val videoH = w * 9f / 16f
         val side = with(d) { MINI_SIDE.toPx() }
         val radius = with(d) { MINI_R.toPx() }
-        val miniTop = constraints.maxHeight - maxOf(barPx, nav) - miniH - with(d) { MINI_GAP.toPx() }
+        val miniTop = constraints.maxHeight - maxOf(barPx(), nav) - miniH - with(d) { MINI_GAP.toPx() }
         val range = (miniTop - top).coerceAtLeast(1f)
         val fling = with(d) { 900.dp.toPx() }
 
@@ -1045,6 +1046,9 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: Int) {
 
         val c = MaterialTheme.colorScheme
         val fade = { 1f - kotlin.math.abs(swipe.value) / w * 0.9f }
+        // Frosted glass: the page under the video is what the player's settings menu shows blurred
+        val pageHaze = remember { dev.chrisbanes.haze.HazeState() }
+        val playerHaze = if (app.store.settings.state.collectAsState().value.glass) pageHaze else null
         // the page behind the video: fades as the sheet folds away, and holds the touches while open
         if (!mini) Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = (1f - f.value * 1.15f).coerceIn(0f, 1f) }.background(c.background)
@@ -1058,7 +1062,9 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: Int) {
                 .graphicsLayer { translationY = f.value * range; alpha = (1f - f.value * 2.5f).coerceIn(0f, 1f) },
         ) {
             // the open video page covers the page the glass blurs: its menus stay solid
-            androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides null) { PhoneBody(app, v, list) }
+            androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides null) {
+                Box(if (playerHaze != null) Modifier.fillMaxSize().hazeSource(playerHaze) else Modifier.fillMaxSize()) { PhoneBody(app, v, list) }
+            }
         }
         // the mini player's bar; the video sits on its left end. Frosted glass: the page shows blurred through
         // it, with a thin light rim and no shadow (a shadow would show through as a dark smudge)
@@ -1107,7 +1113,9 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: Int) {
             }
         }
         Box(box.drag()) {
-            PlayerBox(app, sheet = Modifier.fillMaxSize(), controls = full)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPlayerHaze provides playerHaze) {
+                PlayerBox(app, sheet = Modifier.fillMaxSize(), controls = full)
+            }
             // folded away: the picture is part of the mini player (a tap opens it)
             if (!full) Box(Modifier.fillMaxSize().clickable(enabled = mini) { app.go(Screen.Watch(v.id)) })
         }
