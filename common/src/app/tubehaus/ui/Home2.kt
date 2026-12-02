@@ -126,6 +126,7 @@ private fun shelfTitle(src: String, tag: String?): String = when (src) {
     "sub" -> tr("New from your subscriptions")
     "rel" -> tr("More like what you watched")
     "chan" -> tr("Channels you might like")
+    "acct" -> app.tubehaus.account.AccountText.t("From your YouTube account")
     else -> if (tag.isNullOrEmpty()) tr("For you") else tr("Picked for “{t}”").replace("{t}", tr(tag))
 }
 

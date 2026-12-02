@@ -157,6 +157,8 @@ class AndroidPlatform(private val app: Application) : Platform {
 
     /** set by the activity: runs file pickers and full screen, which need an Activity */
     var activity: MainActivity? = null
+    /** Perfect Tube: a conta Google (GoogleLogin.kt); numa TV não, o login pelo controle remoto não dá */
+    override val account: app.tubehaus.account.AccountHost? by lazy { if (isTv) null else AndroidAccountHost(app) { activity } }
 
     override fun share(title: String, url: String): Boolean {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain")

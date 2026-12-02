@@ -25,6 +25,7 @@ Cada item diz onde está a mudança, para conferir depois de cada atualização.
 | Tradução PT-BR completa: mapa `PT_BR`, consultado pelo `tr()` antes do `PT` do TubeHaus | `ui/PtBr.kt`, linha `"pt" ->` de `tr()` em `ui/Strings.kt` |
 | Textos que estavam fora do `tr()`: nome "Phone" dos Dispositivos próximos e erros de reprodução | `ui/Nearby.kt` (`myName`), `ui/Playback.kt` (`else -> e.message?.let { tr(it) }`) |
 | Verificador de textos sem tradução (roda no CI e aparece no resumo da build, sem travar) | `tools/pt-br-faltando.py` |
+| Conta Google (só leitura): login, sessão criptografada, sincronização e mistura no Início | `common/src/app/tubehaus/account/*`, `ui/AccountSettings.kt`, `android/.../GoogleLogin.kt` (seção abaixo) |
 | Build e publicação do APK | `.github/workflows/perfect-tube.yml` |
 | Aviso semanal de versão nova do TubeHaus | `.github/workflows/perfect-tube-upstream.yml` |
 
@@ -41,6 +42,30 @@ O texto em inglês é a chave da tradução: `tr("Fade watched videos")`. No por
 - **Ver o que falta:** `python3 tools/pt-br-faltando.py`. O CI roda o mesmo script e lista o resultado no resumo da build.
   Ele também avisa quando uma entrada do `PtBr.kt` não é mais usada (o TubeHaus mudou o texto em inglês): aí é só trocar a chave.
 - O nome TubeHaus dentro das traduções vira Perfect Tube sozinho (função `tr`), menos nos textos sobre o servidor.
+- Textos guardados em constante (`BOT_CHECK`, `KIDS_TIME_UP`) o script não enxerga: a tradução usa a constante como chave
+  no `PtBr.kt` (`BOT_CHECK to "..."`). Se o TubeHaus criar outra, procure com `grep -rn 'const val [A-Z_]* = "' common/src`.
+- Os textos da conta Google ficam em `account/AccountText.kt`, fora do `PtBr.kt`.
+
+## Conta Google
+
+Login pela página do próprio Google numa WebView (`GoogleLoginActivity`). O app guarda os cookies de `*.youtube.com`
+criptografados com a Android Keystore em `people/<pessoa>/google-account.bin`, e só os manda para `www.youtube.com` e
+`music.youtube.com`, nas chamadas `InnerTube.call(..., signed = true)` das listas da conta. **O player nunca usa a conta.**
+A sessão não entra em backup, exportação nem no servidor TubeHaus. É só leitura: nada volta para o YouTube.
+
+Pontos de ligação no código do TubeHaus (reaplicar depois de um merge, se sumirem):
+
+| Onde | O quê |
+|---|---|
+| `engine/InnerTube.kt` | `signer` e o parâmetro `signed` de `call()` |
+| `ui/Platform.kt`, `android/.../TubeApp.kt` | `val account: AccountHost?` (Android fora da TV) |
+| `android/src/main/AndroidManifest.xml` | atividade `.GoogleLoginActivity` |
+| `ui/AppState.kt` | `val account` e `rec.account` |
+| `ui/App.kt` | `app.account.syncSoon()` na abertura |
+| `rec/Recommend.kt` | `account`, `fromAccount()` e `mix()` no `home()` |
+| `ui/Home2.kt` | título da prateleira `"acct"` |
+| `ui/HomeScreen.kt` | `AccountExpiredBanner(app)` |
+| `ui/SettingsScreen.kt` | grupo "Conta Google" em Seus dados, linha de `HomeMixItems` em Feeds e foco, e `Note`, `SItem`, `Toggle`, `Seg` como `internal` |
 
 ## Build e assinatura
 
@@ -80,7 +105,7 @@ Quando o workflow semanal avisar (issue "TubeHaus X disponível") ou quando quis
    git merge upstream/android-app
    ```
 2. Resolver conflitos mantendo o lado do TubeHaus e reaplicando só a customização da tabela acima.
-   Os pontos que mais conflitam: `Strings.kt` (função `tr`, inclusive a linha `"pt" -> PT_BR[s] ?: PT[s] ?: s`), `App.kt` (logo e abertura), `SettingsScreen.kt` (Sobre)
+   Os pontos que mais conflitam: `Strings.kt` (função `tr`, inclusive a linha `"pt" -> PT_BR[s] ?: PT[s] ?: s`), `App.kt` (logo e abertura), `SettingsScreen.kt` (Sobre e conta Google)
    e `Remote.kt` (URLs, tag e `version()`).
 3. Conferir que nada voltou:
    ```sh

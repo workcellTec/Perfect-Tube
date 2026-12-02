@@ -1,0 +1,81 @@
+package app.tubehaus.account
+
+import app.tubehaus.ui.L
+import app.tubehaus.ui.tr
+
+// Perfect Tube: os textos da conta Google. Ficam aqui, fora do Strings.kt do TubeHaus, para o merge com o
+// upstream não mexer neles. Português do Brasil; nos outros idiomas, a tradução do app quando houver, senão
+// o inglês.
+
+object AccountText {
+    fun t(s: String): String = if (L.lang == "pt") PT[s] ?: tr(s) else tr(s)
+
+    private val PT = mapOf(
+        "Account connected" to "Conta conectada",
+        "Added to the ones in the app" to "Somadas às do app",
+        "Bring from the account" to "Trazer da conta",
+        "Connected · synced {ago}" to "Conectada · sincronizada {ago}",
+        "Connected" to "Conectada",
+        "Couldn't sync with your account. Try again later." to "Não deu para sincronizar com a sua conta. Tente mais tarde.",
+        "From the account" to "Da conta",
+        "From the app" to "Do app",
+        "From your YouTube account" to "Da sua conta do YouTube",
+        "Google account" to "Conta Google",
+        "Google didn't finish the sign-in. Try again." to "O Google não terminou o login. Tente de novo.",
+        "Google ended your account's session. Sign in again." to "O Google encerrou a sessão da sua conta. Entre de novo.",
+        "Google ended your account's session. The app keeps working without it." to "O Google encerrou a sessão da sua conta. O app continua funcionando sem ela.",
+        "History" to "Histórico",
+        "Home recommendations" to "Recomendações do Início",
+        "Home shows what YouTube recommends for your account; when those run out, the app's own come after." to
+            "O Início mostra o que o YouTube recomenda para a sua conta; quando acabam, vêm as do app.",
+        "Home uses only the app's own recommendations." to "O Início usa só as recomendações do próprio app.",
+        "Likes and Watch later" to "Curtidas e Assistir mais tarde",
+        "Mix alternates the app's suggestions with the ones YouTube makes for your account, without repeating a video." to
+            "Misturar intercala as sugestões do app com as que o YouTube faz para a sua conta, sem repetir vídeo.",
+        "Mix" to "Misturar",
+        "No account connected" to "Sem conta conectada",
+        "No connection to YouTube. Try again." to "Sem conexão com o YouTube. Tente de novo.",
+        "Not available on this device" to "Não disponível neste aparelho",
+        "Not now" to "Agora não",
+        "Off while the app's watch history is paused" to "Desligado enquanto o histórico do app está pausado",
+        "Playlists" to "Playlists",
+        "Part of the account didn't sync: {p}. Try again later." to "Parte da conta não sincronizou: {p}. Tente mais tarde.",
+        "Sign in again" to "Entrar de novo",
+        "Sign in to bring your subscriptions, likes, playlists, history and YouTube's recommendations." to
+            "Entre para trazer suas inscrições, curtidas, playlists, histórico e as recomendações do YouTube.",
+        "Sign in with your Google account in Your data to mix YouTube's recommendations into Home." to
+            "Entre com a conta Google em Seus dados para misturar as recomendações do YouTube no Início.",
+        "Sign in with your Google account" to "Entrar com a conta Google",
+        "Sign out of the account" to "Sair da conta",
+        "Sign out of the account?" to "Sair da conta?",
+        "Sign out" to "Sair",
+        "Sign-in cancelled" to "Login cancelado",
+        "Subscriptions" to "Inscrições",
+        "Sync now" to "Sincronizar agora",
+        "Syncing…" to "Sincronizando…",
+        "Teaches the app's recommendations" to "Ensina as recomendações do app",
+        "The app only reads the account. Nothing you do here changes anything on YouTube, and videos play without the account." to
+            "O app só lê a conta. O que você faz aqui não muda nada no YouTube, e os vídeos tocam sem a conta.",
+        "The session is deleted from this device. What already came from the account stays in your library." to
+            "A sessão é apagada deste aparelho. O que já veio da conta continua na sua biblioteca.",
+        "They become lists in the Library" to "Viram listas na Biblioteca",
+        "They go into Home, as set in Feeds & focus" to "Entram no Início, conforme Feeds e foco",
+        "This device couldn't keep the sign-in safely." to "Este aparelho não conseguiu guardar o login com segurança.",
+        "You type your password on Google's page; the app never sees it. The session stays encrypted on this device and is only sent to YouTube." to
+            "Você digita a senha na página do Google, o app não vê. A sessão fica criptografada neste aparelho e só é enviada ao YouTube.",
+        "YouTube didn't accept the sign-in. Try again." to "O YouTube não aceitou o login. Tente de novo.",
+        "YouTube's recommendations are turned off in Your data → Google account." to "As recomendações do YouTube estão desligadas em Seus dados → Conta Google.",
+        "YouTube's recommendations" to "Recomendações do YouTube",
+        "Your library" to "Sua biblioteca",
+        "Yours and the ones you saved" to "As suas e as salvas",
+        "from the account" to "da conta",
+        "just now" to "agora há pouco",
+        "{n} days ago" to "há {n} dias",
+        "{n} h ago" to "há {n} h",
+        "{n} min ago" to "há {n} min",
+        // a tela de login (Android)
+        "This is Google's own page. Use your email, password and 2-step verification as usual. Perfect Tube never sees the password." to
+            "Esta é a página do próprio Google. Use e-mail, senha e verificação em duas etapas como sempre. O Perfect Tube não vê a senha.",
+        "Cancel" to "Cancelar",
+    )
+}

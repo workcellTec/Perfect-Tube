@@ -189,7 +189,9 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
     }
 
     val feed = Feed(store)
-    val rec = Recommender(store, feed)
+    /** Perfect Tube: a conta Google (só no Android; nas outras plataformas fica indisponível) */
+    val account: app.tubehaus.account.GoogleAccount by lazy { parent?.account ?: app.tubehaus.account.GoogleAccount(store, platform.account, platform.dataDir, scope) }
+    val rec = Recommender(store, feed).also { it.account = account }
     val near by lazy { NearbyHub(this) }
     /** the player in use: this device's own, or a TV's while casting */
     val player by lazy { SwitchPlayer(platform.player, scope) }
