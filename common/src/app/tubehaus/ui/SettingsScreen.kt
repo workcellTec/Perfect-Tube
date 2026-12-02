@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -566,8 +564,8 @@ private fun SettingsRows(
         if (compact && app.platform.touch && !app.platform.tv) r.row("display", tr("Frosted glass") + " glass blur frosted transparent bar") {
             Toggle(tr("Frosted glass"), tr("The bars, the mini player, messages and menus show the page blurred behind them"), s.glass) { b -> set { it.copy(glass = b) } }
         }
-        if (!app.platform.tv) r.row("display", tr("Ambilight") + " ambilight glow colours cards") {
-            Toggle(tr("Ambilight"), tr("The title under each video glows in the colours of its picture"), s.ambilight) { b -> set { it.copy(ambilight = b) } }
+        if (!app.platform.tv) r.row("display", tr("Matte cards") + " ambilight matte colour cards") {
+            Toggle(tr("Matte cards"), tr("Each video is a card in a soft colour taken from its picture"), s.ambilight) { b -> set { it.copy(ambilight = b) } }
         }
         r.row("display", tr("Logo in the top bar") + " logo", advanced = true) {
             Toggle(tr("Logo in the top bar"), tr("The TubeHaus name and house at the top"), !s.hideLogo) { b -> set { it.copy(hideLogo = !b) } }

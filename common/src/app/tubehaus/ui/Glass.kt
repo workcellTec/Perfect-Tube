@@ -1,6 +1,8 @@
 package app.tubehaus.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -108,5 +110,50 @@ fun Modifier.glassEdge(top: Boolean): Modifier {
     return this.drawBehind {
         val y = if (top) 0f else size.height - 1f
         drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+    }
+}
+
+/**
+ * The colour a video's glass takes: [base] with a touch of the video's channel (its picture, else the video's
+ * own), as the player's settings menu. Without the glass, [base] as it is
+ */
+@Composable
+fun rememberVideoTint(v: app.tubehaus.engine.Video?, base: Color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer): Color {
+    if ((LocalHaze.current ?: LocalPlayerHaze.current) == null) return base
+    val seed = rememberBannerAccent(v?.avatar) ?: rememberBannerAccent(v?.thumb) ?: accent
+    return androidx.compose.ui.graphics.lerp(base, seed, 0.3f)
+}
+
+/**
+ * A sheet from the bottom in frosted glass: clear itself, the page (or, on the video page, the page under the
+ * video) blurred behind its own panel in [tint], which carries the handle and runs down under the navigation
+ * bar. Without the glass it is the plain sheet in [tint], as before.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun GlassSheet(
+    onDismissRequest: () -> Unit,
+    tint: Color = androidx.compose.material3.BottomSheetDefaults.ContainerColor,
+    alpha: Float = 0.66f,
+    skipPartiallyExpanded: Boolean = false,
+    shape: androidx.compose.ui.graphics.Shape = androidx.compose.material3.BottomSheetDefaults.ExpandedShape,
+    contentColor: Color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+    handle: Boolean = true,
+    haze: HazeState? = LocalHaze.current ?: LocalPlayerHaze.current,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
+    if (haze == null) androidx.compose.material3.ModalBottomSheet(onDismissRequest, sheetState = state, shape = shape,
+        containerColor = tint, contentColor = contentColor,
+        dragHandle = if (handle) ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() }) else null, content = content)
+    else androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest, sheetState = state, shape = shape,
+        containerColor = Color.Transparent, contentColor = contentColor, dragHandle = null,
+        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
+    ) {
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().glass(tint, alpha = alpha, blur = GLASS_BLUR * 1.4f, haze = haze).navigationBarsPadding()) {
+            if (handle) androidx.compose.material3.BottomSheetDefaults.DragHandle(Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally))
+            content()
+        }
     }
 }

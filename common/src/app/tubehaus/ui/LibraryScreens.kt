@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -679,7 +678,7 @@ fun LocalListScreen(app: AppState, key: String) {
         ) {
             if (all.size > 1) Box {
                 PillButton(tr(LIST_SORTS[sort]), height = 36.dp) { sortMenu = true }
-                androidx.compose.material3.DropdownMenu(sortMenu, { sortMenu = false }) {
+                DropdownMenu(sortMenu, { sortMenu = false }) {
                     LIST_SORTS.forEachIndexed { i, name ->
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text(tr(name)) },
@@ -695,7 +694,7 @@ fun LocalListScreen(app: AppState, key: String) {
             }
             if (all.isNotEmpty() || canSend) Box {
                 PillButton(tr("More"), height = 36.dp) { menu = true }
-                androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                DropdownMenu(menu, { menu = false }) {
                     if (canSend) androidx.compose.material3.DropdownMenuItem(
                         text = {
                             Column {

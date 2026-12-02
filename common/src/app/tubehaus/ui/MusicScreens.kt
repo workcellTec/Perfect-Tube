@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -988,15 +987,24 @@ fun toggleSongLike(app: AppState, s: Song) {
     app.store.likeSong(s.meta(), !liked)
 }
 
+/** the last pictures' tones (the feed's cards ask for many, so past 300 the oldest go) */
 private val toneCache = mutableMapOf<String, Color>()
 
+private fun keepTone(url: String, t: Color) {
+    toneCache[url] = t
+    if (toneCache.size > 300) toneCache.remove(toneCache.keys.first())
+}
+
+/** the cover's own colour (Spotify's player and mini player), see [rememberImageTone] */
+@Composable
+fun rememberCoverTone(s: Song?): Color = rememberImageTone(s?.let { it.art.ifEmpty { it.cover } }.orEmpty())
+
 /**
- * The cover's own colour, darkened so white sits on it (Spotify's player and mini player): the cover
- * drawn tiny, its colours averaged with the vivid ones counting most. The theme's card colour until it is known.
+ * A picture's own colour, darkened so white sits on it: the picture drawn tiny, its colours averaged with
+ * the vivid ones counting most. The theme's card colour until it is known.
  */
 @Composable
-fun rememberCoverTone(s: Song?): Color {
-    val url = s?.let { it.art.ifEmpty { it.cover } }.orEmpty()
+fun rememberImageTone(url: String): Color {
     val fallback = MaterialTheme.colorScheme.surfaceContainerHigh
     var tone by remember(url) { mutableStateOf(toneCache[url]) }
     if (url.isNotEmpty() && tone == null) {
@@ -1013,7 +1021,7 @@ fun rememberCoverTone(s: Song?): Color {
             // never let the colour pick take the app down: a picture that cannot be read just keeps the plain colour
             val px = IntArray(n * n)
             try { androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(density, androidx.compose.ui.unit.LayoutDirection.Ltr,
-                androidx.compose.ui.graphics.Canvas(bmp), androidx.compose.ui.geometry.Size(n.toFloat(), n.toFloat())) { with(p) { draw(size) } }; bmp.readPixels(px) } catch (e: Throwable) { toneCache[url] = fallback; tone = fallback; return@LaunchedEffect }
+                androidx.compose.ui.graphics.Canvas(bmp), androidx.compose.ui.geometry.Size(n.toFloat(), n.toFloat())) { with(p) { draw(size) } }; bmp.readPixels(px) } catch (e: Throwable) { keepTone(url, fallback); tone = fallback; return@LaunchedEffect }
             var r = 0.0; var g = 0.0; var b = 0.0; var w = 0.0
             for (x in px) {
                 val R = (x shr 16 and 255) / 255.0; val G = (x shr 8 and 255) / 255.0; val B = (x and 255) / 255.0
@@ -1025,7 +1033,7 @@ fun rememberCoverTone(s: Song?): Color {
             r /= w; g /= w; b /= w
             val k = 0.42 / maxOf(r, g, b, 0.05)
             val t = Color((r * k).toFloat().coerceIn(0f, 1f), (g * k).toFloat().coerceIn(0f, 1f), (b * k).toFloat().coerceIn(0f, 1f))
-            toneCache[url] = t
+            keepTone(url, t)
             tone = t
         }
     }
@@ -1218,7 +1226,7 @@ private fun ImportPlaylistDialog(app: AppState, done: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         onDismissRequest = { if (!busy) done() },
         title = { Text(tr("Import a playlist")) },
         text = {

@@ -34,10 +34,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -169,10 +167,10 @@ private fun DigestStories(app: AppState, items: List<Video>, start: Int, onClose
         if (i < items.lastIndex) i++ else onClose()
     }
     val none = remember { MutableInteractionSource() }
-    ModalBottomSheet(
-        onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color.Black, contentColor = Color.White, dragHandle = null,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    // dark, in the colour of the video's picture; frosted with the glass on
+    GlassSheet(
+        onClose, tint = androidx.compose.ui.graphics.lerp(Color.Black, rememberImageTone(v.thumb), 0.45f), alpha = 0.8f,
+        skipPartiallyExpanded = true, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), contentColor = Color.White, handle = false,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
