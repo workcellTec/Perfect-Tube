@@ -358,9 +358,20 @@ private class Rows(val scope: LazyListScope, val cat: String?, val q: String, va
         scope.item { content() }
         card = Card(); afterHead = true
     }
+    /** the rare rows of the category being filled, held back for its Advanced group at its end */
+    private val later = ArrayList<@Composable () -> Unit>()
+    /** a category ends (another starts, or the list): its Advanced group, if it held any back */
+    fun flush() {
+        if (later.isEmpty()) return
+        val title = tr("Advanced")
+        head { Group(title) }
+        for (content in later) add(content)
+        later.clear()
+    }
     /** every category shown (the settings page, or a search): each starts with its name */
     private fun enter(c: String) {
         if (cat != null || c == lastCat) return
+        flush()
         lastCat = c; card = Card(); starts?.put(c, n)
         val t = catTitle(c)
         if (tv) head { Group(t) } else { val ic = catIcon(c); head { CatHead(ic, t) } }
@@ -370,12 +381,13 @@ private class Rows(val scope: LazyListScope, val cat: String?, val q: String, va
         enter(c)
         head { Group(title) }
     }
-    fun row(c: String, words: String, content: @Composable () -> Unit) {
+    /** [advanced]: a rare setting, shown in its category's Advanced group (in place while searching) */
+    fun row(c: String, words: String, advanced: Boolean = false, content: @Composable () -> Unit) {
         val show = if (q.isEmpty()) cat == null || c == cat else q.split(' ').filter { it.isNotBlank() }.all { words.contains(it, ignoreCase = true) }
         if (!show) return
         count++
         enter(c)
-        add(content)
+        if (advanced && q.isEmpty()) later += content else add(content)
     }
 }
 
@@ -437,7 +449,7 @@ private fun SettingsRows(
                 Seg(tr("Text size"), "${sizes.firstOrNull { it.first == s.textScale }?.first ?: 1f}", sizes.map { "${it.first}" to it.second }) { c -> set { it.copy(textScale = c.toFloat()) } }
             }
         }
-        if (android) r.row("display", tr("TV mode")) {
+        if (android) r.row("display", tr("TV mode"), advanced = true) {
             val modes = listOf("0" to tr("Automatic"), "1" to tr("On"), "2" to tr("Off"))
             Seg(tr("TV mode"), "${s.tvMode}", modes) { c -> set { it.copy(tvMode = c.toInt()) } }
         }
@@ -447,7 +459,7 @@ private fun SettingsRows(
         if (touch) r.row("display", tr("Search box at the bottom") + tr("Within reach of your thumb")) {
             Toggle(tr("Search box at the bottom"), tr("Within reach of your thumb"), s.searchAtBottom) { b -> set { it.copy(searchAtBottom = b) } }
         }
-        if (android) r.row("display", tr("Hide system bars")) {
+        if (android) r.row("display", tr("Hide system bars"), advanced = true) {
             Toggle(tr("Hide system bars"), tr("Hide the status and navigation bars everywhere. Swipe from the edge to see them."), s.hideBars) { b -> set { it.copy(hideBars = b) } }
         }
         r.row("display", tr("Beside the video") + tr("Comments") + tr("Up next")) {
@@ -467,7 +479,7 @@ private fun SettingsRows(
                 }
             }
         }
-        r.row("display", tr("Logo in the top bar") + " logo") {
+        r.row("display", tr("Logo in the top bar") + " logo", advanced = true) {
             Toggle(tr("Logo in the top bar"), tr("The TubeHaus name and house at the top"), !s.hideLogo) { b -> set { it.copy(hideLogo = !b) } }
         }
         // ------------------------------------------------------------------ language
@@ -541,7 +553,7 @@ private fun SettingsRows(
         if (app.near.available) r.row("player", tr("Nearby devices") + " remote tv handoff wifi cast") {
             Toggle(tr("Nearby devices"), tr("Find TubeHaus on your other devices on this Wi-Fi: carry on watching, send videos, use this as a remote"), s.nearby) { b -> set { it.copy(nearby = b) } }
         }
-        if (app.near.available && s.nearAllowed.isNotEmpty()) r.row("player", tr("Forget allowed devices") + " nearby") {
+        if (app.near.available && s.nearAllowed.isNotEmpty()) r.row("player", tr("Forget allowed devices") + " nearby", advanced = true) {
             SItem(tr("Forget allowed devices"), tr("Devices allowed to control this one: {n}").replace("{n}", "${s.nearAllowed.size}")) { set { it.copy(nearAllowed = emptyList()) } }
         }
         r.row("player", tr("Most replayed") + " heatmap") { Toggle(tr("Most replayed"), tr("A wave over the seek bar shows the parts people watch again"), s.heatmap) { b -> set { it.copy(heatmap = b) } } }
@@ -553,22 +565,22 @@ private fun SettingsRows(
         if (android) r.row("player", tr("Background play")) {
             Toggle(tr("Background play"), tr("Keep playing with the screen off or in another app"), s.backgroundPlay) { b -> set { it.copy(backgroundPlay = b) } }
         }
-        r.row("player", tr("Read further ahead") + " buffer") {
+        r.row("player", tr("Read further ahead") + " buffer", advanced = true) {
             Toggle(tr("Read further ahead"), tr("About 20 minutes of the video instead of 5, for fewer stops on a fast connection. Uses more memory") +
                 if (android) " " + tr("(from the next start)") else "", s.longBuffer) { b -> set { it.copy(longBuffer = b) } }
         }
         // Perfect Tube: quando o YouTube pede login nesta rede ("Sign in to confirm you're not a bot")
-        r.row("player", tr("Use my Google account when YouTube blocks") + " bot login conta account bloqueio") {
+        r.row("player", tr("Use my Google account when YouTube blocks") + " bot login conta account bloqueio", advanced = true) {
             val signedIn = app.account.view.collectAsState().value.signedIn
             Toggle(tr("Use my Google account when YouTube blocks"),
                 tr("Only when every other way is asked to sign in on this network. It usually works, but it is traffic from an unofficial app on your account: YouTube may warn, limit or suspend it. Off is safer.") +
                     if (signedIn) "" else " " + tr("Connect a Google account first."),
                 s.playerAccount) { b -> set { it.copy(playerAccount = b) } }
         }
-        r.row("player", tr("Player diagnostics") + " log diagnóstico bot bloqueio ipv6") {
+        r.row("player", tr("Player diagnostics") + " log diagnóstico bot bloqueio ipv6", advanced = true) {
             SItem(tr("Player diagnostics"), tr("Each try to load a video: the way, YouTube's answer, the network and IPv4 or IPv6")) { dialog = "playerlog" }
         }
-        if (app.platform.player.memoryLimit) r.row("player", tr("Memory for the video (MB)") + " memory buffer ram") {
+        if (app.platform.player.memoryLimit) r.row("player", tr("Memory for the video (MB)") + " memory buffer ram", advanced = true) {
             // an exact number of MB (#87); 0 = automatic
             var text by remember { mutableStateOf(if (s.bufferMb > 0) s.bufferMb.toString() else "0") }
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -591,15 +603,15 @@ private fun SettingsRows(
         if (android) r.row("quality", tr("Quality on mobile data")) {
             Choice(tr("Quality on mobile data"), hLabel(s.maxHeightMobileData), heights.map { "$it" to hLabel(it) }) { c -> set { it.copy(maxHeightMobileData = c.toInt()) }; if (app.platform.metered()) app.playback.settingsChanged(keepHeight = false) }
         }
-        r.row("quality", tr("Video codec") + " codec h264 vp9 av1") {
+        r.row("quality", tr("Video codec") + " codec h264 vp9 av1", advanced = true) {
             val opts = listOf("" to tr("Automatic"), "h264" to "H.264 (AVC)", "vp9" to "VP9", "av1" to "AV1")
             Choice(tr("Video codec"), opts.firstOrNull { it.first == s.codec }?.second ?: tr("Automatic"), opts) { c -> val was = s.codec; set { it.copy(codec = c) }; if (c != was) app.playback.settingsChanged(keepHeight = true) }
         }
-        r.row("quality", tr("Sound quality") + " audio opus m4a aac bitrate") {
+        r.row("quality", tr("Sound quality") + " audio opus m4a aac bitrate", advanced = true) {
             val opts = listOf("" to tr("Best"), "opus" to "Opus", "m4a" to "M4A (AAC)", "low" to tr("Data saver"))
             Choice(tr("Sound quality"), opts.firstOrNull { it.first == s.audioQuality }?.second ?: tr("Best"), opts) { c -> val was = s.audioQuality; set { it.copy(audioQuality = c) }; if (c != was) app.playback.settingsChanged(keepHeight = true) }
         }
-        r.row("quality", tr("Video codec") + " codec") {
+        r.row("quality", tr("Video codec") + " codec", advanced = true) {
             Note(tr("Automatic picks what this device decodes best. H.264 is the most compatible, VP9 and AV1 look better for the same data but need a newer device. A video without the codec plays in another."))
         }
         // ------------------------------------------------------------------ music
@@ -634,10 +646,10 @@ private fun SettingsRows(
         if (app.account.view.value.available) r.row("focus", AccountText.t("Home recommendations") + " google account youtube home mix") { HomeMixItems(app) }
         r.row("focus", tr("Turn off the home feed")) { Toggle(tr("Turn off the home feed"), tr("Home becomes a search page"), s.homeOff) { b -> set { it.copy(homeOff = b) } } }
         r.row("focus", tr("Fade watched videos")) { Toggle(tr("Fade watched videos"), tr("In Subscriptions, videos you've watched are drawn faded"), s.dimWatched) { b -> set { it.copy(dimWatched = b) } } }
-        r.row("focus", tr("Group feeds: last 30 days")) { Toggle(tr("Group feeds: last 30 days"), tr("A subscription group shows the last 30 days instead of 7"), s.groupDays >= 30) { b -> set { it.copy(groupDays = if (b) 30 else 7) } } }
+        r.row("focus", tr("Group feeds: last 30 days"), advanced = true) { Toggle(tr("Group feeds: last 30 days"), tr("A subscription group shows the last 30 days instead of 7"), s.groupDays >= 30) { b -> set { it.copy(groupDays = if (b) 30 else 7) } } }
         r.row("focus", tr("Hide the notification bell")) { Toggle(tr("Hide the notification bell"), tr("No count of new videos at the top"), s.bellOff) { b -> set { it.copy(bellOff = b) } } }
         r.row("focus", tr("Turn off the subscription feed")) { Toggle(tr("Turn off the subscription feed"), tr("Subscriptions shows your channels, not their new videos"), s.subsFeedOff) { b -> set { it.copy(subsFeedOff = b) } } }
-        r.row("focus", tr("Only my groups in Subscriptions")) { Toggle(tr("Only my groups in Subscriptions"), tr("With subscription groups: no \"All\" tab, just the groups"), s.subsHideAll) { b -> set { it.copy(subsHideAll = b) } } }
+        r.row("focus", tr("Only my groups in Subscriptions"), advanced = true) { Toggle(tr("Only my groups in Subscriptions"), tr("With subscription groups: no \"All\" tab, just the groups"), s.subsHideAll) { b -> set { it.copy(subsHideAll = b) } } }
         r.row("focus", tr("Hide Shorts")) { Toggle(tr("Hide Shorts"), tr("No Shorts tab, no Shorts in lists"), s.hideShorts || s.calm) { b -> set { it.copy(hideShorts = b) } } }
         r.row("focus", tr("Hide related videos")) { Toggle(tr("Hide related videos"), tr("Nothing suggested next to or under a video"), s.hideRelated) { b -> set { it.copy(hideRelated = b) } } }
         // immersive mode: what is left under the video, down to just the player
@@ -769,7 +781,7 @@ private fun SettingsRows(
         }
         r.row("about", tr("Check now") + " update") { SItem(tr("Check now"), tr("See if a newer version is out")) { app.checkForUpdates(now = true, quiet = false) } }
         app.platform.engineVersion()?.let { first ->
-            r.row("about", tr("Update the YouTube engine") + " engine") {
+            r.row("about", tr("Update the YouTube engine") + " engine", advanced = true) {
                 var engine by remember { mutableStateOf(first) }
                 var busy by remember { mutableStateOf(false) }
                 SItem(
@@ -806,6 +818,7 @@ private fun SettingsRows(
         }
         r.row("about", "Discord" + " community chat help") { SItem("Discord", tr("Help, bug reports, ideas and news")) { app.platform.openExternal(DISCORD) } }
         r.row("about", tr("Disclaimer")) { SItem(tr("Disclaimer"), tr("TubeHaus is independent, free, open-source software, not affiliated with YouTube or Google. It doesn't host any videos and comes with no warranty. Downloaded videos are for your own viewing: sharing or re-uploading them is your own responsibility. Use it in line with your local laws and the terms of the services it connects to.")) { app.platform.openExternal("https://github.com/biolend83/tubehaus#disclaimer") } }
+        r.flush()
         if (q.isNotEmpty() && r.count == 0) item { Empty(tr("No setting matches \"{q}\"").replace("{q}", q)) }
     }
     when (dialog) {

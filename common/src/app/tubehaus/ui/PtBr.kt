@@ -190,6 +190,7 @@ internal val PT_BR by lazy { mapOf(
     "Content" to "Conteúdo",
     "Account & data" to "Conta e dados",
     "More settings" to "Mais configurações",
+    "Advanced" to "Avançado",
     // Configurações: Player, bloqueio do YouTube ("Sign in to confirm you're not a bot")
     "Use my Google account when YouTube blocks" to "Usar minha conta Google quando o YouTube bloquear",
     "Only when every other way is asked to sign in on this network. It usually works, but it is traffic from an unofficial app on your account: YouTube may warn, limit or suspend it. Off is safer." to
