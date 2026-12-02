@@ -135,9 +135,9 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
             // macOS: the Apple Silicon or the Intel build, whichever this Mac runs
             val mac = if (Sys.osArch() == "aarch64") "-mac-arm64.dmg" else "-mac-x64.dmg"
             val desktopFile = when { os.startsWith("Windows") -> ".msi"; os.startsWith("Mac") -> mac; else -> null }
-            // one release per version (app-v*) carries every platform's file
+            // one release per build (perfect-v*, Remote.RELEASE_TAG) carries its file
             // Android: the APK signed with the same key as this one, or the system refuses it
-            // ("App not installed"): TubeHaus-release-*.apk for the release key, TubeHaus-*.apk otherwise
+            // ("App not installed"): PerfectTube-*.apk, signed with the fork's fixed key
             val pick: ((String) -> Boolean)? = when {
                 platform.name != "android" -> desktopFile?.let { f -> { n: String -> n.endsWith(f) } }
                 platform.releaseKey -> { n: String -> n.startsWith("TubeHaus-release-") && n.endsWith(".apk") }
