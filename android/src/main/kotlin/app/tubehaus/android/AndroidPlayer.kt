@@ -43,6 +43,8 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
+import app.tubehaus.engine.PlayerLog
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.LoadEventInfo
@@ -298,6 +300,12 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
             override fun onCues(cueGroup: CueGroup) { captions?.setCues(placed(cueGroup.cues)) }
             override fun onPlayerError(error: PlaybackException) {
                 st.update { it.copy(error = error.message ?: error.errorCodeName) }
+                // Perfect Tube: o Diagnóstico do player mostra por que o vídeo não abriu depois de os links virem
+                stream?.let { s ->
+                    val http = generateSequence(error.cause) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+                    PlayerLog.note("${s.id} · player (${s.client}) · ${error.errorCodeName}" +
+                        (http?.let { " HTTP ${it.responseCode} em ${it.dataSpec.uri.host}" } ?: error.message?.let { ": " + it.take(120) }.orEmpty()))
+                }
                 // stream URLs expire after a few hours: fetch fresh ones and carry on
                 val s = stream ?: return
                 // once per video and few minutes: links refused again right away (a TV answer whose start ad

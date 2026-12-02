@@ -73,12 +73,12 @@ object YouTube {
 
     suspend fun stream(id: String): Stream {
         when (force) {
-            "VISIONOS" -> return player(id, Clients.VISIONOS)
-            "IOS_PRODUCER" -> return player(id, Clients.IOS_PRODUCER)
-            "ANDROID_VR" -> return player(id, Clients.ANDROID_VR)
-            "KIDS" -> return player(id, Clients.KIDS)
-            "SABR" -> if (Sabr.available) return sabr(id)
-            "TV" -> if (Cipher.available) return tv(id)
+            "VISIONOS" -> return forced(id) { player(id, Clients.VISIONOS) }
+            "IOS_PRODUCER" -> return forced(id) { player(id, Clients.IOS_PRODUCER) }
+            "ANDROID_VR" -> return forced(id) { player(id, Clients.ANDROID_VR) }
+            "KIDS" -> return forced(id) { player(id, Clients.KIDS) }
+            "SABR" -> if (Sabr.available) return forced(id) { sabr(id) }
+            "TV" -> if (Cipher.available) return forced(id) { tv(id) }
         }
         // a test build that plays everything the SABR way (TUBEHAUS_SABR_ONLY / -PsabrOnly): no other client, no server
         if (Sabr.only && Sabr.available) return sabr(id)
@@ -90,6 +90,17 @@ object YouTube {
             // and when it can't either, the server's reason is the one worth showing
             try { liveOr(id, device(id)) } catch (x: Exception) { if (x is kotlinx.coroutines.CancellationException) throw x; throw e }
         }
+    }
+
+    /**
+     * Perfect Tube: o método escolhido no player, mas quando ele esbarra no bloqueio da rede ("pede login") o vídeo
+     * segue pelo caminho de sempre (os outros clientes, o outro tipo de endereço, a conta Google), em vez de parar
+     * ali: um método escolhido uma vez não pode deixar o app preso no bloqueio
+     */
+    private suspend fun forced(id: String, f: suspend () -> Stream): Stream = try { f() } catch (e: YtError) {
+        if (e.kind != YtError.Kind.LOGIN) throw e
+        PlayerLog.note("$id · o método escolhido (${force}) pediu login: seguindo pelo caminho automático")
+        liveOr(id, device(id))
     }
 
     @Volatile private var warming = false
@@ -111,6 +122,11 @@ object YouTube {
      */
     private suspend fun device(id: String): Stream {
         if (!useAccount) BotWall.recent(id)?.let { throw it }
+        // em pleno bloqueio, com a conta: ela primeiro, sem a rodada de clientes que o YouTube recusaria de novo
+        // (o player pede o vídeo outra vez a cada falha, e cada rodada a mais mantém a rede marcada)
+        if (useAccount && BotWall.on) {
+            try { account(id)?.let { return it } } catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e }
+        }
         return clients(id).also { if (it.client != ACCOUNT) BotWall.ok(id) }
     }
 
@@ -183,18 +199,28 @@ object YouTube {
     /**
      * Perfect Tube ([useAccount]): o vídeo pela conta Google conectada, depois de todos os clientes pedirem login.
      * Primeiro o cliente de TV (links travados, abertos pelo [Cipher]); se ele não der, o Safari do site, que com a
-     * conta traz a playlist HLS do vídeo, que toca sem token. null quando a conta também não consegue.
+     * conta traz a playlist HLS do vídeo, que toca sem token. null sem conta conectada; quando a conta também não
+     * consegue, um erro [ACCOUNT_REFUSED] com a resposta de cada caminho, para a tela de erro mostrar.
      */
     private suspend fun account(id: String): Stream? {
         if (InnerTube.signer?.invoke(Clients.TV) == null) {
             PlayerLog.note("conta: nenhuma conta Google conectada")
             return null
         }
-        if (Cipher.available) {
-            try { return tv(id, signed = true) } catch (x: YtError) { if (x.kind == YtError.Kind.NETWORK) throw x }
-        } else PlayerLog.note("conta: TV sem decifrador neste aparelho")
-        return try { safari(id) } catch (x: YtError) { if (x.kind == YtError.Kind.NETWORK) throw x; null }
+        val why = ArrayList<String>()
+        suspend fun way(name: String, f: suspend () -> Stream): Stream? = try { f() } catch (x: Exception) {
+            if (x is kotlinx.coroutines.CancellationException || (x is YtError && x.kind == YtError.Kind.NETWORK)) throw x
+            why += "$name: " + (x.message ?: x.toString()).take(140)
+            null
+        }
+        if (Cipher.available) way("TV") { tv(id, signed = true) }?.let { return it }
+        else why += "TV: sem decifrador neste aparelho"
+        way("Safari") { safari(id) }?.let { return it }
+        throw YtError(ACCOUNT_REFUSED + why.joinToString(" · "), YtError.Kind.LOGIN)
     }
+
+    /** o começo da mensagem do erro em que a conta Google também foi recusada ([account]) */
+    const val ACCOUNT_REFUSED = "account refused: "
 
     /** o site no Safari, pela conta: só a playlist HLS (os outros formatos do site pedem um token que o app não tem) */
     private suspend fun safari(id: String): Stream = PlayerLog.track(id, "WEB_SAFARI (conta)") {
@@ -221,18 +247,30 @@ object YouTube {
         val until = answeredAt + Cipher.prerollMs(d)
         // the sound too: the player needs both, and one open does not always mean the other is
         val probes = listOf(s.video.first().url, s.audio.first().url)
+        var refused = -1
         while (Sys.nowMs() < until) {
-            val open = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                probes.all { probe ->
-                    runCatching {
-                        Net.client.newCall(okhttp3.Request.Builder().url("$probe&range=0-0").build()).execute().use { it.isSuccessful }
-                    }.getOrDefault(false)
-                }
-            }
-            if (open) break
+            refused = refusal(probes)
+            if (refused == 0) break
             kotlinx.coroutines.delay(500)
         }
+        // Perfect Tube, pela conta: links que o YouTube recusa iriam para o player, que falharia e pediria o vídeo de
+        // novo sem fim (o vídeo só girando). Conferidos uma vez mais e, recusados, o Safari tenta
+        if (signed) {
+            if (refused != 0) refused = refusal(probes)
+            if (refused != 0) throw YtError("TV links refused (HTTP $refused)", YtError.Kind.UNAVAILABLE)
+        }
         s
+    }
+
+    /** 0 quando o primeiro byte de cada link abre; senão o código HTTP da recusa (1 sem resposta) */
+    private suspend fun refusal(urls: List<String>): Int = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        for (u in urls) {
+            val code = runCatching {
+                Net.client.newCall(okhttp3.Request.Builder().url("$u&range=0-0").build()).execute().use { if (it.isSuccessful) 0 else it.code }
+            }.getOrDefault(1)
+            if (code != 0) return@withContext code
+        }
+        0
     }
 
     /** a live stream that came without a playlist: the web player's way, its own live playlist on this device */
