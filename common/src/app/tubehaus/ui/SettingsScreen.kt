@@ -77,6 +77,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.derivedStateOf
@@ -338,7 +340,11 @@ fun minutesText(min: Long): String =
  * Adds the rows of one category ([cat]) or, while searching ([q]), the rows whose words match it,
  * under the name of their category.
  */
-private class Rows(val scope: LazyListScope, val cat: String?, val q: String, val tv: Boolean, private var n: Int, val starts: MutableMap<String, Int>?) {
+private class Rows(
+    val scope: LazyListScope, val cat: String?, val q: String, val tv: Boolean, private var n: Int, val starts: MutableMap<String, Int>?,
+    /** the categories whose Advanced group is open, how to open or close one, and what its Restore defaults does (null: no button) */
+    val open: Set<String> = emptySet(), val toggle: (String) -> Unit = {}, val restore: (String) -> (() -> Unit)? = { null },
+) {
     private var lastCat: String? = null
     var count = 0
     /** the card being filled: how many pieces it has (read when they are drawn, after it is complete) */
@@ -360,12 +366,21 @@ private class Rows(val scope: LazyListScope, val cat: String?, val q: String, va
     }
     /** the rare rows of the category being filled, held back for its Advanced group at its end */
     private val later = ArrayList<@Composable () -> Unit>()
-    /** a category ends (another starts, or the list): its Advanced group, if it held any back */
+    /**
+     * A category ends (another starts, or the list): its Advanced group, if it held any back. Closed, one
+     * row that says how many it holds; open, a word of warning, the rows, and Restore defaults.
+     */
     fun flush() {
-        if (later.isEmpty()) return
-        val title = tr("Advanced")
-        head { Group(title) }
-        for (content in later) add(content)
+        val c = cat ?: lastCat
+        if (later.isEmpty() || c == null) return
+        val on = c in open
+        val size = later.size
+        head { AdvancedHead(size, on) { toggle(c) } }
+        if (on) {
+            head { AdvancedNote() }
+            for (content in later) add(content)
+            restore(c)?.let { back -> head { AdvancedRestore(back) } }
+        }
         later.clear()
     }
     /** every category shown (the settings page, or a search): each starts with its name */
@@ -391,6 +406,14 @@ private class Rows(val scope: LazyListScope, val cat: String?, val q: String, va
     }
 }
 
+/** what Restore defaults puts back in each category's Advanced group: the settings marked advanced there */
+private val advDefaults: Map<String, (Settings, Settings) -> Settings> = mapOf(
+    "display" to { x, d -> x.copy(tvMode = d.tvMode, hideBars = d.hideBars, hideLogo = d.hideLogo) },
+    "player" to { x, d -> x.copy(longBuffer = d.longBuffer, playerAccount = d.playerAccount, bufferMb = d.bufferMb) },
+    "quality" to { x, d -> x.copy(codec = d.codec, audioQuality = d.audioQuality) },
+    "focus" to { x, d -> x.copy(groupDays = d.groupDays, subsHideAll = d.subsHideAll) },
+)
+
 /**
  * One row of a group, as Material 3's segmented lists: each row its own rounded
  * piece, the group's outer corners large and the inner ones small, a 2 dp gap between them instead
@@ -400,6 +423,49 @@ private class Rows(val scope: LazyListScope, val cat: String?, val q: String, va
 private fun Piece(tv: Boolean, first: Boolean, last: Boolean, content: @Composable () -> Unit) {
     if (tv) { content(); return }
     Segment(first, last, Modifier.padding(horizontal = if (LocalCompact.current) 12.dp else 16.dp)) { content() }
+}
+
+/** the row that opens or closes a category's Advanced group: an icon, how many it holds, a turning arrow */
+@Composable
+private fun AdvancedHead(size: Int, on: Boolean, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = if (on) RoundedCornerShape(20.dp, 20.dp, 6.dp, 6.dp) else RoundedCornerShape(20.dp)
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (on) 180f else 0f, tween(Motion.SHORT))
+    Row(
+        Modifier.padding(start = if (LocalCompact.current) 12.dp else 16.dp, end = if (LocalCompact.current) 12.dp else 16.dp, top = 18.dp, bottom = 2.dp)
+            .fillMaxWidth().clip(shape).border(1.dp, c.outline, shape).tvClickable(shape, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(c.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+            Icon(Sym.Tune.outline, null, Modifier.size(20.dp), tint = c.onSurfaceVariant)
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(tr("Advanced"), style = MaterialTheme.typography.titleMedium)
+            Text(if (on) tr("Tap to collapse") else tr("{n} rare options, collapsed").replace("{n}", "$size"),
+                style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        }
+        Icon(Sym.KeyboardArrowUp.outline, if (on) tr("Collapse") else tr("Expand"), Modifier.rotate(180f + turn), tint = c.onSurface)
+    }
+}
+
+/** the word of warning at the top of an open Advanced group */
+@Composable
+private fun AdvancedNote() {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Sym.Info.outline, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("Rare options. Change them only if something isn't working well."), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+/** puts the settings of a category's Advanced group back as they come */
+@Composable
+private fun AdvancedRestore(onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, Modifier.fillMaxWidth().padding(horizontal = if (LocalCompact.current) 12.dp else 16.dp, vertical = 8.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f))) {
+        Text(tr("Restore this category's defaults"), color = accent)
+    }
 }
 
 /** a category's name at the top of its card, with its icon in a small rounded square */
@@ -421,6 +487,8 @@ private fun SettingsRows(
     val s by app.store.settings.state.collectAsState()
     fun set(f: (Settings) -> Settings) = app.store.settings.update(f)
     var dialog by remember { mutableStateOf<String?>(null) }
+    // the categories whose Advanced group is open (all closed when Settings opens)
+    var advOpen by remember { mutableStateOf(emptySet<String>()) }
     val heights = listOf(0, 2160, 1440, 1080, 720, 480, 360, 240, 144)
     fun hLabel(h: Int) = if (h == 0) tr("Best available") else "${h}p"
     val android = app.platform.name == "android"
@@ -431,7 +499,16 @@ private fun SettingsRows(
     val devices = remember { if (app.platform.player.hasVolume) app.platform.player.audioDevices() else emptyList() }
     LazyColumn(modifier, state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         head()
-        val r = Rows(this, cat, q, app.platform.tv, top, starts)
+        val r = Rows(this, cat, q, app.platform.tv, top, starts, advOpen, { c -> advOpen = if (c in advOpen) advOpen - c else advOpen + c }) { c ->
+            advDefaults[c]?.let { back ->
+                {
+                    val was = app.store.settings.value
+                    set { back(it, Settings()) }
+                    if (was.codec != app.store.settings.value.codec || was.audioQuality != app.store.settings.value.audioQuality) app.playback.settingsChanged(keepHeight = true)
+                    app.toast(tr("Defaults restored"))
+                }
+            }
+        }
         // ------------------------------------------------------------------ display
         run {
             val themes = listOf("0" to tr("Follow the system"), "1" to tr("Light"), "2" to tr("Dark"), "3" to tr("Black (AMOLED)")) +
