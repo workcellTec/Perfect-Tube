@@ -122,6 +122,11 @@ object YouTube {
      */
     private suspend fun device(id: String): Stream {
         if (!useAccount) BotWall.recent(id)?.let { throw it }
+        // em pleno bloqueio, com a conta: ela primeiro, sem a rodada de clientes que o YouTube recusaria de novo
+        // (o player pede o vídeo outra vez a cada falha, e cada rodada a mais mantém a rede marcada)
+        if (useAccount && BotWall.on) {
+            try { account(id)?.let { return it } } catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e }
+        }
         return clients(id).also { if (it.client != ACCOUNT) BotWall.ok(id) }
     }
 
@@ -242,18 +247,30 @@ object YouTube {
         val until = answeredAt + Cipher.prerollMs(d)
         // the sound too: the player needs both, and one open does not always mean the other is
         val probes = listOf(s.video.first().url, s.audio.first().url)
+        var refused = -1
         while (Sys.nowMs() < until) {
-            val open = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                probes.all { probe ->
-                    runCatching {
-                        Net.client.newCall(okhttp3.Request.Builder().url("$probe&range=0-0").build()).execute().use { it.isSuccessful }
-                    }.getOrDefault(false)
-                }
-            }
-            if (open) break
+            refused = refusal(probes)
+            if (refused == 0) break
             kotlinx.coroutines.delay(500)
         }
+        // Perfect Tube, pela conta: links que o YouTube recusa iriam para o player, que falharia e pediria o vídeo de
+        // novo sem fim (o vídeo só girando). Conferidos uma vez mais e, recusados, o Safari tenta
+        if (signed) {
+            if (refused != 0) refused = refusal(probes)
+            if (refused != 0) throw YtError("TV links refused (HTTP $refused)", YtError.Kind.UNAVAILABLE)
+        }
         s
+    }
+
+    /** 0 quando o primeiro byte de cada link abre; senão o código HTTP da recusa (1 sem resposta) */
+    private suspend fun refusal(urls: List<String>): Int = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        for (u in urls) {
+            val code = runCatching {
+                Net.client.newCall(okhttp3.Request.Builder().url("$u&range=0-0").build()).execute().use { if (it.isSuccessful) 0 else it.code }
+            }.getOrDefault(1)
+            if (code != 0) return@withContext code
+        }
+        0
     }
 
     /** a live stream that came without a playlist: the web player's way, its own live playlist on this device */
