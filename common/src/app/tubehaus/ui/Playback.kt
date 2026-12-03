@@ -28,6 +28,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
+ * Perfect Tube: o aviso de um vídeo que pediu login. Com a conta conectada ela é o único caminho, então o que aparece é
+ * a resposta que o YouTube deu à conta; sem conta, o aviso do bloqueio da rede
+ */
+internal fun loginMessage(e: YtError): String = e.message?.takeIf { it.startsWith(YouTube.ACCOUNT_REFUSED) }
+    ?.let { tr("YouTube refused this video through your Google account. Its answer:") + " " + it.removePrefix(YouTube.ACCOUNT_REFUSED) }
+    ?: tr(BOT_CHECK)
+
+/**
  * What is playing: loads a video's streams and its watch page, resumes where you left off,
  * keeps the history and resume point up to date, learns from how much you watched and
  * plays the next one (your queue, else the top related video).
@@ -342,9 +350,7 @@ class Playback(private val app: AppState) {
             } catch (e: YtError) {
                 errorAge = e.kind == YtError.Kind.AGE
                 error = when (e.kind) {
-                    YtError.Kind.LOGIN -> e.message?.takeIf { it.startsWith(YouTube.ACCOUNT_REFUSED) }
-                        ?.let { tr("YouTube is blocking this network and refused your Google account too. Its answer:") + " " + it.removePrefix(YouTube.ACCOUNT_REFUSED) }
-                        ?: tr(BOT_CHECK)
+                    YtError.Kind.LOGIN -> loginMessage(e)
                     YtError.Kind.AGE -> tr("This video has an age check, and YouTube only shows it to a signed-in account. You can watch it on YouTube.")
                     else -> e.message?.let { tr(it) }
                 }

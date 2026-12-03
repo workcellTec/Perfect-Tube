@@ -209,10 +209,10 @@ internal val PT_BR by lazy { mapOf(
     "Collapse" to "Recolher",
     "Expand" to "Expandir",
     // Configurações: Player, bloqueio do YouTube ("Sign in to confirm you're not a bot")
-    "Use my Google account when YouTube blocks" to "Usar minha conta Google quando o YouTube bloquear",
-    "Only when every other way is asked to sign in on this network. It usually works, but it is traffic from an unofficial app on your account: YouTube may warn, limit or suspend it. Turn it off to keep the account out of the player." to
-        "Só quando todos os outros jeitos pedirem login nesta rede. Costuma funcionar, mas é tráfego de um app não oficial na sua conta: o YouTube pode avisar, limitar ou suspender a conta. Desligue para o player nunca usar a conta.",
-    "YouTube is blocking this network and refused your Google account too. Its answer:" to "O YouTube está bloqueando esta rede e também recusou pela sua conta Google. A resposta dele:",
+    "Play videos through my Google account" to "Tocar os vídeos pela minha conta Google",
+    "With a Google account connected, every video goes only through it, as in the YouTube app. Turned off, the player plays without the account." to
+        "Com uma conta Google conectada, todo vídeo vai só por ela, como no app do YouTube. Desligado, o player toca sem a conta.",
+    "YouTube refused this video through your Google account. Its answer:" to "O YouTube recusou este vídeo pela sua conta Google. A resposta dele:",
     "Connect a Google account first." to "Conecte uma conta Google antes.",
     "Player diagnostics" to "Diagnóstico do player",
     "Each try to load a video: the way, YouTube's answer, the network and IPv4 or IPv6" to "Cada tentativa de abrir um vídeo: o jeito usado, a resposta do YouTube, a rede e se foi IPv4 ou IPv6",
