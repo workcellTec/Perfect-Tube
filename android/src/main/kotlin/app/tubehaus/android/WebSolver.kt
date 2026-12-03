@@ -28,6 +28,8 @@ import kotlin.coroutines.resume
  * never keeps the other videos from playing.
  */
 class WebSolver(private val context: Context) : JsSolver {
+    @Volatile private var failed = ""
+    override val error: String get() = failed
     private var web: WebView? = null
     private var libLoaded = false
     private val lock = Mutex()
@@ -46,8 +48,8 @@ class WebSolver(private val context: Context) : JsSolver {
                 }
                 loadDataWithBaseURL(null, "<html><body></body></html>", "text/html", "utf-8", null)
             }
-        }.getOrNull() ?: return null       // no WebView on this device (some TV boxes)
-        if (withTimeoutOrNull(10_000) { ready.await() } == null) { w.destroy(); return null }
+        }.getOrNull() ?: return null.also { failed = "sem WebView neste aparelho" }       // no WebView on this device (some TV boxes)
+        if (withTimeoutOrNull(10_000) { ready.await() } == null) { w.destroy(); failed = "WebView não abriu em 10 s"; return null }
         web = w; libLoaded = false
         return w
     }
@@ -56,7 +58,7 @@ class WebSolver(private val context: Context) : JsSolver {
         val w = view() ?: return@withContext null
         withTimeoutOrNull(30_000) {
             suspendCancellableCoroutine { c -> w.evaluateJavascript(script) { r -> if (c.isActive) c.resume(r) } }
-        }
+        } ?: null.also { failed = "o script passou de 30 s" }
     }
 
     /** evaluateJavascript hands back its result as JSON: a string comes quoted */
@@ -66,18 +68,28 @@ class WebSolver(private val context: Context) : JsSolver {
 
     private suspend fun drop() = withContext(Dispatchers.Main) { web?.destroy(); web = null; libLoaded = false }
 
+    /**
+     * Perfect Tube: com o fastpre.js (o mesmo do [app.tubehaus.engine.JsSabr]) a leitura do player leva segundos em vez
+     * de passar dos 30 s do [eval], e a função do n fica pronta (window.__thFns): cada n é uma chamada, não o player
+     * inteiro de novo
+     */
     override suspend fun load(playerJs: String): Boolean = lock.withLock {
+        failed = ""
         if (!libLoaded) {
-            val lib = withContext(Dispatchers.IO) { asset("yt.solver.lib.min.js") + "\n;var meriyah=lib.meriyah,astring=lib.astring;\n" + asset("yt.solver.core.min.js") }
+            val lib = withContext(Dispatchers.IO) {
+                asset("yt.solver.lib.min.js") + "\n;var meriyah=lib.meriyah,astring=lib.astring;\n" + asset("yt.solver.core.min.js") + "\n;" + asset("fastpre.js")
+            }
             libLoaded = unquote(eval("$lib\n;'ok'")) == "ok"
-            if (!libLoaded) { drop(); return@withLock false }
+            if (!libLoaded) { if (failed.isEmpty()) failed = "a biblioteca do decifrador não carregou"; drop(); return@withLock false }
         }
         val quoted = withContext(Dispatchers.Default) { JsonPrimitive(playerJs).toString() }
         val r = unquote(eval(
             "(function(){try{var o=jsc({type:'player',player:$quoted,requests:[],output_preprocessed:true});" +
-                "window.__thPre=o.preprocessed_player;return 'ok'}catch(e){return 'error: '+e}})()",
+                "window.__thPre=o.preprocessed_player;try{var f={n:null,sig:null};Function('_result',o.preprocessed_player)(f);window.__thFns=f}catch(e){window.__thFns=null}" +
+                "return 'ok'}catch(e){return 'error: '+e}})()",
         ))
-        if (r != "ok") { drop(); return@withLock false }
+        if (r != "ok") { if (r != null) failed = r; drop(); return@withLock false }
+        failed = ""
         true
     }
 
@@ -88,9 +100,13 @@ class WebSolver(private val context: Context) : JsSolver {
             if (sig.isNotEmpty()) add("{\"type\":\"sig\",\"challenges\":" + sig.map { JsonPrimitive(it) }.let { kotlinx.serialization.json.JsonArray(it) } + "}")
         }
         if (reqs.isEmpty()) return@withLock emptyMap()
+        // só o n: a função pronta do player (como o sabr-page faz); a assinatura e a falta dela, pelo solver inteiro
         val r = unquote(eval(
-            "(function(){try{return JSON.stringify(jsc({type:'preprocessed',preprocessed_player:window.__thPre,requests:[${reqs.joinToString(",")}]}))}catch(e){return ''}})()",
+            "(function(){var q=[${reqs.joinToString(",")}],f=window.__thFns;try{if(f&&typeof f.n==='function'&&q.every(function(x){return x.type==='n'}))" +
+                "return JSON.stringify({responses:q.map(function(x){var d={};x.challenges.forEach(function(c){d[c]=f.n(c)});return{type:'result',data:d}})})}catch(e){}" +
+                "try{return JSON.stringify(jsc({type:'preprocessed',preprocessed_player:window.__thPre,requests:q}))}catch(e){return 'error: '+e}})()",
         ))?.takeIf { it.isNotEmpty() } ?: return@withLock null
+        if (r.startsWith("error: ")) { failed = r; return@withLock null }
         runCatching {
             val out = HashMap<String, String>()
             val responses = Json.parseToJsonElement(r).jsonObject["responses"]!!.jsonArray

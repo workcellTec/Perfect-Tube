@@ -112,7 +112,7 @@ object YouTube {
 
     /**
      * opens the front door in the background (at start, a few seconds in, so the first video is fast too). Pela conta
-     * ([signedIn]) só a página do BotGuard sobe, para os tokens da conta: nenhum vídeo é pedido sem conta
+     * ([signedIn]) o decifrador do n lê o player do YouTube: nenhum vídeo é pedido sem conta
      */
     fun prewarm(delayMs: Long = 0) {
         val h = Sabr.host ?: return
@@ -121,8 +121,11 @@ object YouTube {
         warmScope.launch {
             try {
                 if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
-                if (signedIn()) h.warm()
-                else if (Sabr.first && !Sabr.warm && !BotWall.on && Sabr.available) { h.warm(); runCatching { Sabr.prepare(WARM_ID) } }
+                // o decifrador do n pronto antes do primeiro vídeo: ler o player leva segundos
+                if (signedIn()) {
+                    val at = Sys.nowMs()
+                    PlayerLog.note("decifrador: " + if (Cipher.ready() != null) "pronto em ${((Sys.nowMs() - at) / 100 / 10.0).toString().replace('.', ',')} s" else "não ficou pronto (${Cipher.failure})")
+                } else if (Sabr.first && !Sabr.warm && !BotWall.on && Sabr.available) { h.warm(); runCatching { Sabr.prepare(WARM_ID) } }
             } finally { warming = false }
         }
     }
@@ -250,10 +253,15 @@ object YouTube {
         val d = InnerTube.call("player", body, Clients.WEB_SAFARI, signed = true)
         val s = try { parse(id, d, Clients.WEB_SAFARI) { null } } catch (e: YtError) { if (e.kind != YtError.Kind.LOGIN) unplayable(e); throw e }
         if (s.live) isLive()
-        // o "n" no caminho da playlist precisa da resposta do script do player, senão todo pedaço dá 403
-        val hls = (s.hls ?: throw YtError("No HLS playlist", YtError.Kind.UNAVAILABLE)).let { raw ->
-            Cipher.manifest(raw).also { PlayerLog.note("$id · WEB_SAFARI (conta) · n da playlist: " + when { it == null -> "não resolvido"; it == raw -> "sem n"; else -> "resolvido" }) } ?: raw
-        }
+        // o "n" no caminho da playlist precisa da resposta do script do player, senão todo pedaço dá 403: sem ela a
+        // playlist nem é conferida, e o motivo vai para o Diagnóstico
+        val raw = s.hls ?: throw YtError("No HLS playlist", YtError.Kind.UNAVAILABLE)
+        val nAt = Sys.nowMs()
+        var nWhy = ""
+        val hls = Cipher.manifest(raw) { nWhy = it }
+        val nTook = "${((Sys.nowMs() - nAt) / 100 / 10.0).toString().replace('.', ',')} s"
+        PlayerLog.note("$id · WEB_SAFARI (conta) · n da playlist: " + when { hls == null -> "não resolvido em $nTook ($nWhy)"; hls == raw -> "sem n"; else -> "resolvido em $nTook" })
+        if (hls == null) throw YtError("n não resolvido: $nWhy", YtError.Kind.UNAVAILABLE)
         // a playlist recusada iria para o player, que ficaria só girando: conferida até o primeiro pedaço do vídeo.
         // O token dos links vai pela sessão da conta; qual parte do DATASYNC_ID o YouTube quer, o primeiro pedaço diz
         val tried = ArrayList<String>()
@@ -293,6 +301,8 @@ object YouTube {
             Net.client.newCall(okhttp3.Request.Builder().url(u).build()).execute().use { r -> r.code to (if (r.isSuccessful && body) r.body?.string().orEmpty() else "") }
         }.getOrDefault(1 to "")
         val (c1, m) = get(master)
+        // sem resposta nenhuma: a rede caiu, e a conta não tem o que tentar de outro jeito
+        if (c1 == 1) throw YtError("No connection to YouTube", YtError.Kind.NETWORK)
         if (c1 !in 200..299) return@withContext "playlist HTTP $c1"
         val variant = m.lines().firstOrNull { it.startsWith("http") } ?: return@withContext "playlist sem variantes"
         val (c2, v) = get(variant)

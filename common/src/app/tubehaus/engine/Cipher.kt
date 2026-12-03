@@ -13,6 +13,8 @@ interface JsSolver {
     suspend fun load(playerJs: String): Boolean
     /** each challenge's answer, keyed "n:<challenge>" and "sig:<challenge>"; null when it failed */
     suspend fun solve(n: List<String>, sig: List<String>): Map<String, String>?
+    /** Perfect Tube: por que a última leitura ou resposta falhou, para o Diagnóstico */
+    val error: String get() = ""
 }
 
 /**
@@ -37,27 +39,39 @@ object Cipher {
 
     val available: Boolean get() = solver != null
 
+    /** Perfect Tube: por que o último [ready] não deu, para o Diagnóstico */
+    @Volatile var failure = ""
+        private set
+    /** sem player lido, depois de uma falha: não tenta de novo antes disso (cada vídeo esperaria a leitura de novo) */
+    private var retryAt = 0L
+    private const val RETRY_S = 30L
+
     /** the player's signature timestamp, with its script loaded in the solver; null when there is none */
     suspend fun ready(): Int? = lock.withLock {
-        val s = solver ?: return@withLock null
+        val s = solver ?: return@withLock null.also { failure = "sem decifrador neste aparelho" }
         val now = Sys.nowMs() / 1000
         if (player != null && now - checkedAt < RECHECK_S) return@withLock sts
-        val id = runCatching {
+        if (player == null && now < retryAt) return@withLock null
+        fun failed(why: String): Int? { failure = why; if (player == null) retryAt = now + RETRY_S; return if (player != null) sts else null }
+        val id = try {
             val api = Net.get("https://www.youtube.com/iframe_api", mapOf("User-Agent" to UA))
-            Regex("""player\\?/([0-9a-f]{8})""").find(api)?.groupValues?.get(1)
-        }.getOrNull()
-        if (id == null) return@withLock if (player != null) sts else null
+            Regex("""player\\?/([0-9a-f]{8})""").find(api)?.groupValues?.get(1) ?: return@withLock failed("versão do player não achada")
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            return@withLock failed("versão do player não baixou: ${e.message ?: e}")
+        }
         checkedAt = now
         if (id == player) return@withLock sts
         // the TV player: since 2026-11 the main web player can't be solved outside a browser (yt-dlp moved the same way)
         val js = runCatching { Net.get("https://www.youtube.com/s/player/$id/tv-player-ias.vflset/tv-player-ias.js", mapOf("User-Agent" to UA)) }.getOrNull()
             ?: runCatching { Net.get("https://www.youtube.com/s/player/$id/player_ias.vflset/en_US/base.js", mapOf("User-Agent" to UA)) }.getOrNull()
-            ?: return@withLock if (player != null) sts else null
+            ?: return@withLock failed("script do player $id não baixou")
         // more than 5 digits (YouTube's "tcl" player, late 2026) is cut to the first 5, as yt-dlp does (#18126)
         val t = Regex("""signatureTimestamp[=:](\d+)""").find(js)?.groupValues?.get(1)?.take(5)?.toIntOrNull()
-            ?: return@withLock if (player != null) sts else null
-        if (!s.load(js)) return@withLock null
-        player = id; sts = t
+            ?: return@withLock failed("player $id sem signatureTimestamp")
+        val began = Sys.nowMs()
+        if (!s.load(js)) { player = null; checkedAt = 0; return@withLock failed("decifrador não leu o player $id em ${(Sys.nowMs() - began) / 1000} s: ${s.error}") }
+        player = id; sts = t; failure = ""
         sts
     }
 
@@ -92,18 +106,19 @@ object Cipher {
     /**
      * Perfect Tube: o "n" de um endereço de manifesto (a playlist HLS do Safari), que vem no caminho
      * (".../hls_variant/.../n/<desafio>/..."), não na consulta: sem a resposta, os pedaços dão HTTP 403 (yt-dlp
-     * #15602). O endereço volta igual quando não tem "n"; null quando tem e não deu para resolver.
+     * #15602). O endereço volta igual quando não tem "n"; null quando tem e não deu para resolver, e [why] diz por quê.
      */
-    suspend fun manifest(url: String): String? {
+    suspend fun manifest(url: String, why: (String) -> Unit): String? {
         val path = url.substringBefore('?')
         val parts = path.split('/').toMutableList()
         val start = parts.indexOfFirst { it == "hls_variant" || it == "hls_playlist" || it == "dash" }
         if (start < 0) return url
         val at = (start + 1 until parts.size - 1).firstOrNull { parts[it] == "n" }?.plus(1) ?: return url
-        val s = solver ?: return null
-        if (ready() == null) return null
+        val s = solver ?: return null.also { why("sem decifrador neste aparelho") }
+        if (ready() == null) return null.also { why(failure) }
         val challenge = dec(parts[at])
-        parts[at] = enc(s.solve(listOf(challenge), emptyList())?.get("n:$challenge") ?: return null)
+        val answer = s.solve(listOf(challenge), emptyList())?.get("n:$challenge") ?: return null.also { why("o decifrador não respondeu o n: ${s.error}") }
+        parts[at] = enc(answer)
         return parts.joinToString("/") + url.substring(path.length)
     }
 

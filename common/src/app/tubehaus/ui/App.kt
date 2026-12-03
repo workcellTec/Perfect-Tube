@@ -991,7 +991,7 @@ private fun OpeningIntro(app: AppState) {
         // Perfect Tube: what the opening did goes to the player's Diagnóstico (it was seen only as the finished mark)
         val scale = coroutineContext[androidx.compose.ui.MotionDurationScale]?.scaleFactor ?: 1f
         val began = Sys.nowMs()
-        PlayerLog.note("abertura: começou (TV fraca: ${app.platform.weak && app.platform.tv}, escala das animações do Android: $scale)")
+        PlayerLog.note("abertura: começou (animação reduzida: ${app.platform.weak && app.platform.tv}, escala das animações do Android: $scale)")
         // only a small TV stick skips it (a phone's heap of 256 MB counted as weak too, and only saw the finished mark)
         if (app.platform.weak && app.platform.tv) {
             // a small TV stick: everything at once and a short fade
