@@ -335,6 +335,16 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         exo.addAnalyticsListener(object : AnalyticsListener {
             // YouTube often turns down its machine translations (HTTP 429): then the track as it is
             override fun onLoadError(t: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData, error: IOException, wasCanceled: Boolean) {
+                // Perfect Tube: numa live, o Diagnóstico mostra os pedidos que falham (playlist, pedaço) e com que código
+                stream?.takeIf { it.live }?.let { s ->
+                    liveLoadsFailed++
+                    if (liveLoadNotes < 8) {
+                        liveLoadNotes++
+                        val http = generateSequence<Throwable>(error) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+                        PlayerLog.note("${s.id} · ao vivo · falhou ${loadKind(info.dataSpec.uri)}: " +
+                            (http?.let { "HTTP ${it.responseCode}" } ?: "${error.javaClass.simpleName} ${error.message?.take(80).orEmpty()}"))
+                    }
+                }
                 // side-loaded subtitles load as a plain file (track type unknown): tell them by the address
                 val c = loadedCaption ?: return
                 if (loadedTranslate == null || info.dataSpec.uri.toString() != YouTube.captionUrl(c, loadedTranslate)) return
@@ -351,11 +361,19 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
                         PlayerLog.note("${s.id} · ao vivo (${s.client}, latência ${s.latency ?: "?"}) · começou ${liveEdge()}" +
                             (f?.let { " · ${it.width}x${it.height} ${it.sampleMimeType?.substringAfter('/')}" } ?: ""))
                     }
-                    Player.STATE_BUFFERING -> if (liveReady) {
+                    Player.STATE_BUFFERING -> {
+                        liveWaitSince = android.os.SystemClock.elapsedRealtime()
+                        if (!liveReady) return
                         liveStalls++
                         if (liveStalls <= 5 || liveStalls % 10 == 0) PlayerLog.note("${s.id} · ao vivo · parou para carregar (${liveStalls}ª vez) · ${liveEdge()}")
                     }
                 }
+            }
+
+            override fun onLoadCompleted(t: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData) {
+                if (stream?.live != true) return
+                liveLoadsOk++
+                liveLastLoad = "${loadKind(info.dataSpec.uri)} em ${info.loadDurationMs} ms"
             }
 
             // pular na live carrega de novo, sem ser travamento: o Diagnóstico anota de onde voltou a tocar
@@ -373,6 +391,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         scope.launch {
             while (true) {
                 if (exo.isPlaying || exo.isLoading) sync()
+                liveWatch()
                 delay(500)
             }
         }
@@ -382,6 +401,48 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
     private var liveReady = false
     private var liveStalls = 0
     private var liveDropNotes = 0
+    /** Perfect Tube, para o Diagnóstico: os pedidos da live atual e desde quando ela está carregando sem tocar */
+    private var liveLoadsOk = 0
+    private var liveLoadsFailed = 0
+    private var liveLoadNotes = 0
+    private var liveLastLoad = "nenhum"
+    private var liveWaitSince = 0L
+    private var liveWatchNotes = 0
+    private var liveWatchAt = 0L
+
+    /** o tipo de pedido de uma live, pelo endereço (a playlist local da volta no tempo ou o YouTube direto) */
+    private fun loadKind(u: Uri): String {
+        val p = u.path.orEmpty()
+        return when {
+            p.startsWith("/dvr/master") -> "playlist principal (local)"
+            p.startsWith("/dvr/m") -> "playlist (local)"
+            p.startsWith("/dvr/s/") -> "pedaço antigo (local)"
+            p.contains("hls_playlist") || p.contains("hls_variant") || p.endsWith(".m3u8") -> "playlist (${u.host})"
+            p.contains("/sq/") || p.endsWith(".ts") -> "pedaço (${u.host})"
+            else -> "${u.host}${p.take(40)}"
+        }
+    }
+
+    /**
+     * a live parada carregando por mais de 10 s (antes de começar ou depois): uma foto do player no Diagnóstico a cada
+     * 10 s, até 6 por vídeo, para ver onde travou
+     */
+    private fun liveWatch() {
+        val s = stream?.takeIf { it.live } ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (exo.playbackState != Player.STATE_BUFFERING || !exo.playWhenReady || liveWaitSince == 0L) return
+        if (now - liveWaitSince < 10_000 || now - liveWatchAt < 10_000 || liveWatchNotes >= 6) return
+        liveWatchAt = now
+        liveWatchNotes++
+        val tracks = exo.currentTracks.groups.filter { it.isSelected }.joinToString("+") { g ->
+            (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { i -> g.getTrackFormat(i) }?.let { f ->
+                if (f.height > 0) "${f.width}x${f.height} ${f.sampleMimeType?.substringAfter('/')}" else f.sampleMimeType?.substringAfter('/') ?: "?"
+            } ?: "?"
+        }.ifEmpty { "nenhuma faixa" }
+        PlayerLog.note("${s.id} · ao vivo · carregando há ${(now - liveWaitSince) / 1000} s" + (if (liveReady) "" else " sem ter começado") +
+            " · ${liveEdge()} · baixando: ${exo.isLoading} · pedidos ok $liveLoadsOk, falhos $liveLoadsFailed, último: $liveLastLoad · " +
+            "faixas: $tracks · ${if (s.hls?.startsWith("http://127.0.0.1") == true) "playlist local (volta no tempo)" else "playlist direta"} (${s.client})")
+    }
 
     /** quanto está carregado à frente e a distância da ponta da live */
     private fun liveEdge(): String {
@@ -427,7 +488,11 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         // the same video again (fresh stream URLs) keeps the language you picked
         val audioLang = exo.trackSelectionParameters.preferredAudioLanguages.firstOrNull()?.takeIf { stream?.id == s.id }
         // a mesma live recarregada (links novos) conta como a mesma no Diagnóstico
-        if (stream?.id != s.id) { liveReady = false; liveStalls = 0; liveDropNotes = 0 }
+        if (stream?.id != s.id) {
+            liveReady = false; liveStalls = 0; liveDropNotes = 0
+            liveLoadsOk = 0; liveLoadsFailed = 0; liveLoadNotes = 0; liveLastLoad = "nenhum"; liveWatchNotes = 0; liveWatchAt = 0L
+        }
+        liveWaitSince = android.os.SystemClock.elapsedRealtime()
         stream = s
         opts = o
         caption = o.captions
