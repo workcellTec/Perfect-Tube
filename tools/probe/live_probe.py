@@ -23,13 +23,25 @@ def post(url, body, headers):
 def search_live(q):
     body = {"context": {"client": {"clientName": "WEB", "clientVersion": "2.20251120.01.00", "hl": "pt", "gl": "BR"}}, "query": q, "params": "EgJAAQ%3D%3D"}
     d = post("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", body, {"User-Agent": UA})
-    return list(dict.fromkeys(re.findall(r'"videoId":"([\w-]{11})"', json.dumps(d))))
+    return list(dict.fromkeys(re.findall(r'"videoId": ?"([\w-]{11})"', json.dumps(d))))
 
+CLIENTS = [
+    ("VISIONOS", "1.02", 101, UA, {"deviceMake": "Apple", "deviceModel": "RealityDevice17,1", "osName": "visionOS", "osVersion": "26.5.23O471"}),
+    ("IOS", "20.10.4", 5, "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)", {"deviceMake": "Apple", "deviceModel": "iPhone16,2", "osName": "iPhone", "osVersion": "18.3.2.22D82"}),
+    ("WEB_SAFARI", "2.20251120.01.00", 1, UA, {}),
+    ("MWEB", "2.20251120.01.00", 2, "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1", {}),
+]
 def player(vid):
-    body = {"context": {"client": {"clientName": "VISIONOS", "clientVersion": "1.02", "deviceMake": "Apple", "deviceModel": "RealityDevice17,1",
-            "osName": "visionOS", "osVersion": "26.5.23O471", "hl": "pt", "gl": "BR"}}, "videoId": vid, "contentCheckOk": True, "racyCheckOk": True}
-    return post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", body,
-                {"User-Agent": UA, "X-YouTube-Client-Name": "101", "X-YouTube-Client-Version": "1.02"})
+    for name, ver, num, ua, extra in CLIENTS:
+        body = {"context": {"client": {"clientName": name, "clientVersion": ver, "hl": "pt", "gl": "BR", **extra}}, "videoId": vid, "contentCheckOk": True, "racyCheckOk": True}
+        try:
+            d = post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", body, {"User-Agent": ua, "X-YouTube-Client-Name": str(num), "X-YouTube-Client-Version": ver})
+        except Exception as e:
+            log(vid, name, "falhou", e); continue
+        ps = d.get("playabilityStatus", {})
+        log(vid, name, ps.get("status"), ps.get("reason"), "hls" if d.get("streamingData", {}).get("hlsManifestUrl") else "")
+        if d.get("streamingData", {}).get("hlsManifestUrl"): return d
+    return d
 
 def short(u): return re.sub(r"https://[^ ]*?/(sq/\d+)/.*", r"<url \1>", u) if u.startswith("http") else u
 
