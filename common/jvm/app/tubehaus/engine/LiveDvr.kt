@@ -94,8 +94,12 @@ object LiveDvr {
             }
             when {
                 line.startsWith("#EXT-X-MEDIA-SEQUENCE:") -> sb.append("#EXT-X-MEDIA-SEQUENCE:").append(first - back).append('\n')
-                // times of day and ad marks name the real list's part only; without them the longer list stays one timeline
-                line.startsWith("#EXT-X-PROGRAM-DATE-TIME") || line.startsWith("#EXT-X-DATERANGE") -> {}
+                // Perfect Tube: a hora dos pedaços (#EXT-X-PROGRAM-DATE-TIME) fica. Sem ela o ExoPlayer alinha as
+                // qualidades só pelo número dos pedaços, e uma qualidade aberta depois (a troca automática de qualidade,
+                // logo no começo da live) ganhava o início da outra: um pedaço ou mais fora do lugar, a imagem parada com
+                // o som seguindo e o círculo girando. Com ela cada pedaço real fica na sua hora em todas as qualidades,
+                // e os de trás, sem hora, se contam a partir dela. As marcas de anúncio só valem para a parte real
+                line.startsWith("#EXT-X-DATERANGE") -> {}
                 line.isNotEmpty() -> sb.append(line).append('\n')
             }
         }

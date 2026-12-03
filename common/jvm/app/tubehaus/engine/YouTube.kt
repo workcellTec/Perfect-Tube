@@ -220,9 +220,17 @@ object YouTube {
             why += "$name: " + (x.message ?: x.toString()).take(300)
             null
         }
-        way("Safari") { safari(id) }?.let { return it }
-        if (Cipher.available) way("TV") { tv(id, signed = true) }?.let { return it }
-        else why += "TV: sem decifrador neste aparelho"
+        var live = false
+        way("Safari") { safari(id) { live = true } }?.let { return it }
+        // uma live não toca pela TV: os links dela não abrem na conferência, que esperava 20 s até desistir, com a live
+        // só girando. Ela segue direto pelos clientes sem conta
+        if (live) {
+            why += "TV: não serve para live"
+        } else if (Cipher.available) {
+            way("TV") { tv(id, signed = true) }?.let { return it }
+        } else {
+            why += "TV: sem decifrador neste aparelho"
+        }
         throw YtError(ACCOUNT_REFUSED + why.joinToString(" · "), YtError.Kind.LOGIN)
     }
 
@@ -234,7 +242,7 @@ object YouTube {
      * BotGuard da página do SABR ([SabrHost.mint]): um com o id do vídeo no pedido do player, e um com a sessão da
      * conta (o DATASYNC_ID) no endereço da playlist ("/pot/<token>", como no yt-dlp), sem o qual os pedaços dão 403
      */
-    private suspend fun safari(id: String): Stream = PlayerLog.track(id, "WEB_SAFARI (conta)") {
+    private suspend fun safari(id: String, isLive: () -> Unit = {}): Stream = PlayerLog.track(id, "WEB_SAFARI (conta)") {
         val host = Sabr.host
         suspend fun mint(identifier: String): String? = host?.let { h ->
             try { h.mint(identifier) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
@@ -244,6 +252,7 @@ object YouTube {
         PlayerLog.note("$id · WEB_SAFARI (conta) · token do player: ${if (body.containsKey("serviceIntegrityDimensions")) "sim" else "não"}")
         val d = InnerTube.call("player", body, Clients.WEB_SAFARI, signed = true)
         val s = parse(id, d, Clients.WEB_SAFARI) { null }
+        if (s.live) isLive()
         val hls = s.hls ?: throw YtError("No HLS playlist", YtError.Kind.UNAVAILABLE)
         // a playlist recusada iria para o player, que ficaria só girando: conferida até o primeiro pedaço do vídeo.
         // O token dos links vai pela sessão da conta; qual parte do DATASYNC_ID o YouTube quer, o primeiro pedaço diz
