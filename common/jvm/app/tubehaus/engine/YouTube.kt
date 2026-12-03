@@ -292,7 +292,10 @@ object YouTube {
         val d = InnerTube.call("player", body, Clients.WEB_SAFARI, signed = true)
         val s = parse(id, d, Clients.WEB_SAFARI) { null }
         if (s.live) isLive()
-        val hls = s.hls ?: throw YtError("No HLS playlist", YtError.Kind.UNAVAILABLE)
+        // o "n" no caminho da playlist precisa da resposta do script do player, senão todo pedaço dá 403
+        val hls = (s.hls ?: throw YtError("No HLS playlist", YtError.Kind.UNAVAILABLE)).let { raw ->
+            Cipher.manifest(raw).also { PlayerLog.note("$id · WEB_SAFARI (conta) · n da playlist: " + when { it == null -> "não resolvido"; it == raw -> "sem n"; else -> "resolvido" }) } ?: raw
+        }
         // a playlist recusada iria para o player, que ficaria só girando: conferida até o primeiro pedaço do vídeo.
         // O token dos links vai pela sessão da conta; qual parte do DATASYNC_ID o YouTube quer, o primeiro pedaço diz
         val tried = ArrayList<String>()
@@ -304,7 +307,7 @@ object YouTube {
         }
         if (tried.isEmpty()) PlayerLog.note("$id · WEB_SAFARI (conta) · sem token dos links (${if (host == null) "sem BotGuard neste aparelho" else "BotGuard não respondeu"})")
         hlsRefusal(hls)?.let { tried += it; throw YtError("HLS refused (${tried.joinToString(" | ")})", YtError.Kind.UNAVAILABLE) }
-        s.copy(video = emptyList(), audio = emptyList(), client = ACCOUNT_WEB)
+        s.copy(hls = hls, video = emptyList(), audio = emptyList(), client = ACCOUNT_WEB)
     }
 
     /** o DATASYNC_ID da conta: da resposta, ou do menu da conta (guardado por login, o cookie) */
