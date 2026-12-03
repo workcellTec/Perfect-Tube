@@ -10,6 +10,7 @@ import app.tubehaus.engine.Chapter
 import app.tubehaus.engine.Storyboard
 import app.tubehaus.engine.chaptersIn
 import app.tubehaus.engine.Details
+import app.tubehaus.engine.PlayerLog
 import app.tubehaus.engine.Stream
 import app.tubehaus.engine.Video
 import app.tubehaus.engine.YouTube
@@ -313,6 +314,8 @@ class Playback(private val app: AppState) {
                 } catch (_: Exception) {}
             }
             try {
+                // Perfect Tube: o Diagnóstico conta daqui até o primeiro quadro
+                PlayerLog.opened(v.id)
                 // a saved copy plays from the device, also without internet
                 val s = app.offline.stream(v.id) ?: Streams.get(app.scope, v.id)
                 if (video?.id != v.id) return@launch
