@@ -340,6 +340,35 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
                 if (loadedTranslate == null || info.dataSpec.uri.toString() != YouTube.captionUrl(c, loadedTranslate)) return
                 caption?.let { setCaptions(it, null) }
             }
+
+            // Perfect Tube: o Diagnóstico do player conta como uma live toca (começo, paradas para carregar, quadros perdidos)
+            override fun onPlaybackStateChanged(t: AnalyticsListener.EventTime, state: Int) {
+                val s = stream?.takeIf { it.live } ?: return
+                when (state) {
+                    Player.STATE_READY -> if (!liveReady) {
+                        liveReady = true
+                        val f = exo.videoFormat
+                        PlayerLog.note("${s.id} · ao vivo (${s.client}, latência ${s.latency ?: "?"}) · começou ${liveEdge()}" +
+                            (f?.let { " · ${it.width}x${it.height} ${it.sampleMimeType?.substringAfter('/')}" } ?: ""))
+                    }
+                    Player.STATE_BUFFERING -> if (liveReady) {
+                        liveStalls++
+                        if (liveStalls <= 5 || liveStalls % 10 == 0) PlayerLog.note("${s.id} · ao vivo · parou para carregar (${liveStalls}ª vez) · ${liveEdge()}")
+                    }
+                }
+            }
+
+            // pular na live carrega de novo, sem ser travamento: o Diagnóstico anota de onde voltou a tocar
+            override fun onPositionDiscontinuity(t: AnalyticsListener.EventTime, oldPos: Player.PositionInfo, newPos: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) liveReady = false
+            }
+
+            override fun onDroppedVideoFrames(t: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                val s = stream?.takeIf { it.live } ?: return
+                if (droppedFrames < 30 || liveDropNotes >= 5) return
+                liveDropNotes++
+                PlayerLog.note("${s.id} · ao vivo · $droppedFrames quadros perdidos em ${elapsedMs / 1000} s (${exo.videoFormat?.let { "${it.width}x${it.height} ${it.sampleMimeType?.substringAfter('/')}" } ?: "?"})")
+            }
         })
         scope.launch {
             while (true) {
@@ -347,6 +376,19 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
                 delay(500)
             }
         }
+    }
+
+    /** Perfect Tube, para o Diagnóstico: a live atual já tocou, quantas vezes parou para carregar, avisos de quadros perdidos */
+    private var liveReady = false
+    private var liveStalls = 0
+    private var liveDropNotes = 0
+
+    /** quanto está carregado à frente e a distância da ponta da live */
+    private fun liveEdge(): String {
+        val ahead = (exo.bufferedPosition - exo.currentPosition).coerceAtLeast(0) / 100 / 10.0
+        val edge = exo.currentLiveOffset.takeIf { it != C.TIME_UNSET }?.let { "${it / 100 / 10.0} s atrás do ao vivo" }
+            ?: exo.duration.takeIf { it != C.TIME_UNSET }?.let { "${(it - exo.currentPosition).coerceAtLeast(0) / 100 / 10.0} s atrás do fim da playlist" }
+        return "$ahead s carregados à frente" + (edge?.let { ", $it" } ?: "")
     }
 
     private fun sync() {
@@ -384,6 +426,8 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
     override fun load(s: Stream, o: PlayOptions) {
         // the same video again (fresh stream URLs) keeps the language you picked
         val audioLang = exo.trackSelectionParameters.preferredAudioLanguages.firstOrNull()?.takeIf { stream?.id == s.id }
+        // a mesma live recarregada (links novos) conta como a mesma no Diagnóstico
+        if (stream?.id != s.id) { liveReady = false; liveStalls = 0; liveDropNotes = 0 }
         stream = s
         opts = o
         caption = o.captions
@@ -417,13 +461,11 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
             // (or one the connected server keeps, #126)
             if (s.hls?.startsWith("file:") == true || app.tubehaus.engine.ServerVideo.isKept(s.hls)) b.setUri(s.hls)
             else b.setUri(s.hls).setMimeType(MimeTypes.APPLICATION_M3U8)
-            // close to the edge, as far behind it as the stream's segments allow (1 s in an ultra-low-latency one, 2 s in a
-            // low one, 5 s otherwise), and a little faster or slower to stay there
-            if (s.live) {
-                val (target, min) = when (s.latency) { "ULTRA_LOW" -> 3_000L to 2_000L; "LOW" -> 5_000L to 3_000L; else -> 8_000L to 5_000L }
-                b.setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
-                    .setTargetOffsetMs(target).setMinOffsetMs(min).setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build())
-            }
+            // Perfect Tube: a distância da ponta fica com o ExoPlayer, que segue a playlist (3 pedaços atrás do último, ou o
+            // que o YouTube pedir nela). Um valor fixo (8 s) é medido do relógio quando a playlist traz a hora dos pedaços,
+            // e a playlist do YouTube já chega mais atrasada que isso: o player ficava colado no último pedaço, sem folga,
+            // e parava para carregar a cada pedaço novo (imagem congelada, círculo girando). Só a velocidade continua aqui.
+            if (s.live) b.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build())
         } else {
             // the codec chosen in Settings first, then the best this phone decodes
             val order = if (opts.codec.isNotEmpty()) listOf(opts.codec) + codecs else codecs
