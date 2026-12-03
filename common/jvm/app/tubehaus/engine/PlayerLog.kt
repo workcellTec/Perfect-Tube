@@ -25,6 +25,8 @@ object PlayerLog {
         return try {
             block().also { add("$id · $client · OK ${took()}") }
         } catch (e: CancellationException) {
+            // parada de fora (prazo da conta, vídeo trocado): sem esta linha a tentativa some do Diagnóstico
+            add("$id · $client · parado ${took()}")
             throw e
         } catch (e: YtError) {
             add("$id · $client · ${label(e)} (${took()})")

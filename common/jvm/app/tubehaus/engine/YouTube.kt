@@ -62,8 +62,8 @@ object YouTube {
     @Volatile var force: String = ""
 
     /**
-     * Perfect Tube (Configurações → Player, ligado de início): com uma conta Google conectada, todo vídeo é pedido só
-     * pela conta ([account]), com o token BotGuard do site, como no app do YouTube; os clientes sem conta não entram.
+     * Perfect Tube (Configurações → Player, ligado de início): com uma conta Google conectada, todo vídeo é pedido
+     * primeiro pela conta ([account]), com o token BotGuard do site; sem conta só quando ela falha ou passa do prazo.
      */
     @Volatile var useAccount = false
 
@@ -72,8 +72,25 @@ object YouTube {
         if (Sabr.available) "SABR" else null, if (Cipher.available) "TV" else null)
 
     suspend fun stream(id: String): Stream {
-        // Perfect Tube: com a conta conectada, só ela, como no app do YouTube (nem método escolhido nem servidor)
-        if (signedIn()) return liveOr(id, account(id))
+        // Perfect Tube: com a conta conectada, ela primeiro (nem método escolhido nem servidor); o vídeo só vai sem
+        // conta quando ela falha ou passa do prazo, e o Diagnóstico diz por quê
+        if (signedIn()) {
+            var refused: YtError? = null
+            val viaAccount = try {
+                kotlinx.coroutines.withTimeoutOrNull(ACCOUNT_MS) { account(id) }
+                    ?: null.also { PlayerLog.note("$id · a conta passou de ${ACCOUNT_MS / 1000} s: seguindo sem conta") }
+            } catch (e: YtError) {
+                if (e.kind == YtError.Kind.NETWORK) throw e
+                refused = e
+                PlayerLog.note("$id · seguindo sem conta")
+                null
+            }
+            if (viaAccount != null) return liveOr(id, viaAccount)
+            return try { liveOr(id, device(id)) } catch (e: YtError) {
+                // os dois recusaram: a resposta da conta diz mais que o "pede login" dos clientes sem conta
+                throw if (e.kind == YtError.Kind.LOGIN && refused != null) refused else e
+            }
+        }
         when (force) {
             "VISIONOS" -> return forced(id) { player(id, Clients.VISIONOS) }
             "IOS_PRODUCER" -> return forced(id) { player(id, Clients.IOS_PRODUCER) }
@@ -124,17 +141,20 @@ object YouTube {
                 // o decifrador do n pronto antes do primeiro vídeo: ler o player leva segundos
                 if (signedIn()) {
                     val at = Sys.nowMs()
-                    PlayerLog.note("decifrador: " + if (Cipher.ready() != null) "pronto em ${((Sys.nowMs() - at) / 100 / 10.0).toString().replace('.', ',')} s" else "não ficou pronto (${Cipher.failure})")
+                    PlayerLog.note("decifrador: " + if (Cipher.ready() != null) "pronto em ${seconds(Sys.nowMs() - at)}" else "não ficou pronto (${Cipher.failure})")
                 } else if (Sabr.first && !Sabr.warm && !BotWall.on && Sabr.available) { h.warm(); runCatching { Sabr.prepare(WARM_ID) } }
             } finally { warming = false }
         }
     }
 
+    /** quanto a conta tem para entregar o vídeo antes de ele seguir sem conta */
+    private const val ACCOUNT_MS = 10_000L
+
     /** a conta Google conectada e ligada para o player ([useAccount]) */
     private fun signedIn() = useAccount && InnerTube.signer?.invoke(Clients.WEB_SAFARI) != null
 
     /**
-     * From this device, sem a conta Google (com ela, [stream] vai só por [account]). Durante um bloqueio um vídeo
+     * From this device, sem a conta Google (com ela, [stream] vem aqui só depois de [account]). Durante um bloqueio um vídeo
      * recusado há pouco não é pedido de novo; um vídeo que toca encerra a pausa.
      */
     private suspend fun device(id: String): Stream {
@@ -146,7 +166,7 @@ object YouTube {
     const val ACCOUNT = "TV_ACCOUNT"
     const val ACCOUNT_WEB = "WEB_SAFARI_ACCOUNT"
 
-    /** Tries each player client until one gives playable URLs (sem a conta Google: com ela, só [account]) */
+    /** Tries each player client until one gives playable URLs (sem a conta Google) */
     private suspend fun clients(id: String): Stream {
         // the front door first: the web player's own way (SABR, a real browser's token) once its page is up; it
         // starts in the background after the first video, so that one never waits for it
@@ -250,7 +270,9 @@ object YouTube {
         val body = mutableMapOf<String, Any?>("videoId" to id, "contentCheckOk" to true, "racyCheckOk" to true)
         mint(id)?.let { pot -> body["serviceIntegrityDimensions"] = kotlinx.serialization.json.buildJsonObject { put("poToken", kotlinx.serialization.json.JsonPrimitive(pot)) } }
         PlayerLog.note("$id · WEB_SAFARI (conta) · token do player: ${if (body.containsKey("serviceIntegrityDimensions")) "sim" else "não"}")
+        val asked = Sys.nowMs()
         val d = InnerTube.call("player", body, Clients.WEB_SAFARI, signed = true)
+        PlayerLog.note("$id · WEB_SAFARI (conta) · resposta do player em ${seconds(Sys.nowMs() - asked)} (${d.at("playabilityStatus.status").str ?: "?"})")
         val s = try { parse(id, d, Clients.WEB_SAFARI) { null } } catch (e: YtError) { if (e.kind != YtError.Kind.LOGIN) unplayable(e); throw e }
         if (s.live) isLive()
         // o "n" no caminho da playlist precisa da resposta do script do player, senão todo pedaço dá 403: sem ela a
@@ -258,8 +280,9 @@ object YouTube {
         val raw = s.hls ?: throw YtError("No HLS playlist", YtError.Kind.UNAVAILABLE)
         val nAt = Sys.nowMs()
         var nWhy = ""
-        val hls = Cipher.manifest(raw) { nWhy = it }
-        val nTook = "${((Sys.nowMs() - nAt) / 100 / 10.0).toString().replace('.', ',')} s"
+        val hls = kotlinx.coroutines.withTimeoutOrNull(N_MS) { Cipher.manifest(raw) { nWhy = it } }
+            ?: null.also { if (nWhy.isEmpty()) nWhy = "o decifrador não respondeu em ${N_MS / 1000} s" }
+        val nTook = seconds(Sys.nowMs() - nAt)
         PlayerLog.note("$id · WEB_SAFARI (conta) · n da playlist: " + when { hls == null -> "não resolvido em $nTook ($nWhy)"; hls == raw -> "sem n"; else -> "resolvido em $nTook" })
         if (hls == null) throw YtError("n não resolvido: $nWhy", YtError.Kind.UNAVAILABLE)
         // a playlist recusada iria para o player, que ficaria só girando: conferida até o primeiro pedaço do vídeo.
@@ -275,6 +298,12 @@ object YouTube {
         hlsRefusal(hls)?.let { tried += it; throw YtError("HLS refused (${tried.joinToString(" | ")})", YtError.Kind.UNAVAILABLE) }
         s.copy(hls = hls, video = emptyList(), audio = emptyList(), client = ACCOUNT_WEB)
     }
+
+    /** o prazo para o "n" da playlist: o decifrador que não responde nele não vai responder */
+    private const val N_MS = 10_000L
+
+    /** um tempo como o Diagnóstico escreve ("3,2 s") */
+    private fun seconds(ms: Long) = "${ms / 1000},${ms % 1000 / 100} s"
 
     /** o DATASYNC_ID da conta: da resposta, ou do menu da conta (guardado por login, o cookie) */
     @Volatile private var syncCache: Pair<Int, String>? = null

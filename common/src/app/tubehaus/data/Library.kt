@@ -166,7 +166,7 @@ data class Settings(
     /** the playback method picked in the player: "" the usual order, else a client (YouTube.methods) */
     val playMethod: String = "",
     /**
-     * Perfect Tube: com a conta Google conectada, todo vídeo vai só por ela (YouTube.useAccount). Ligado de início;
+     * Perfect Tube: com a conta Google conectada, todo vídeo vai primeiro por ela (YouTube.useAccount). Ligado de início;
      * true desliga
      */
     val playerAccountOff: Boolean = false,
