@@ -206,7 +206,9 @@ fun ShortsScreen(app: AppState) {
             list.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
             else -> VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { list[it].id }) { page ->
                 val v = list[page]
-                ShortPage(app, v, streams[v.id], active = current?.id == v.id)
+                // each Short composed afresh, never laid over the page of another one the pager is reusing (that
+                // reuse is where the app closed while scrolling: Compose put a part of the page in the wrong place)
+                androidx.compose.runtime.key(v.id) { ShortPage(app, v, streams[v.id], active = current?.id == v.id) }
             }
         }
         // opened from another page (a Short in search results, a channel): a way back besides Esc
@@ -346,7 +348,9 @@ private fun ShortPage(app: AppState, v: Video, s: Stream?, active: Boolean) {
                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xA6000000)))))
             val author = s?.author?.ifEmpty { null } ?: info?.author?.ifEmpty { null } ?: v.author
             val cid = s?.channelId?.ifEmpty { null } ?: info?.channelId?.ifEmpty { null } ?: v.channelId
-            val avatar = info?.avatar?.ifEmpty { null } ?: if (cid.isNotEmpty()) channelAvatar(app, cid, v.avatar) else ""
+            // asked for every time (never only some of the time inside an expression: see channelAvatar)
+            val listed = channelAvatar(app, cid, v.avatar)
+            val avatar = info?.avatar?.ifEmpty { null } ?: if (cid.isNotEmpty()) listed else ""
             // the top: search and the menu at the right, as YouTube's
             Row(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 4.dp, end = 4.dp)) {
                 IconButton(onClick = { app.go(Screen.Search()) }) { Icon(Sym.Search.outline, tr("Search"), tint = Color.White, modifier = Modifier.size(26.dp)) }
