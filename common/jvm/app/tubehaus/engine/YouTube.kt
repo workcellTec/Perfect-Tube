@@ -1,5 +1,6 @@
 package app.tubehaus.engine
 
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlin.concurrent.Volatile
@@ -117,21 +118,56 @@ object YouTube {
     }
 
     /**
-     * From this device. Com a conta conectada ([useAccount]) ela vai primeiro, desde o primeiro pedido: o bloqueio da
-     * rede ("pede login") não vale para ela. Sem conta, durante um bloqueio ([BotWall]) um vídeo recusado há pouco não
-     * é pedido de novo; um vídeo que toca sem a conta encerra a pausa.
+     * From this device. Com a conta conectada ([useAccount]) ela é pedida em todo vídeo, desde o primeiro pedido: o
+     * bloqueio da rede ("pede login") não vale para ela. Fora de um bloqueio ela corre junto com os clientes sem conta
+     * ([race]) e vale quem entregar primeiro; num bloqueio ([BotWall]) ela vai sozinha primeiro, porque os clientes sem
+     * conta só pedem login e mais pedidos mantêm o bloqueio. Sem conta, durante um bloqueio um vídeo recusado há pouco
+     * não é pedido de novo; um vídeo que toca sem a conta encerra a pausa.
      */
     private suspend fun device(id: String): Stream {
         val signedIn = useAccount && InnerTube.signer?.invoke(Clients.WEB_SAFARI) != null
         if (!signedIn) BotWall.recent(id)?.let { throw it }
         var refused: YtError? = null
-        // a conta recusada há pouco (a TV pela conta espera até 20 s): fora de um bloqueio, os clientes primeiro por um tempo
-        if (signedIn && (BotWall.on || Sys.nowMs() - accountFailedAt > ACCOUNT_RETRY_MS)) {
+        // a conta recusada há pouco (a TV pela conta espera até 20 s): fora de um bloqueio, só os clientes por um tempo;
+        // eles chamam a conta se o bloqueio aparecer
+        if (signedIn && !BotWall.on && Sys.nowMs() - accountFailedAt > ACCOUNT_RETRY_MS) return race(id)
+        if (signedIn && BotWall.on) {
             try { account(id)?.let { accountFailedAt = 0L; return it } } catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e; refused = e }
             accountFailedAt = Sys.nowMs()
             PlayerLog.note("$id · a conta não deu: seguindo pelos clientes sem conta")
         }
         return clients(id, refused).also { if (it.client != ACCOUNT && it.client != ACCOUNT_WEB) BotWall.ok(id) }
+    }
+
+    /**
+     * a conta ([account]) e os clientes sem conta ([clients]) ao mesmo tempo: o primeiro que entregar toca e o outro
+     * para. Em série, a conta recusada segurava cada vídeo uns 25 s (Safari 3 s, TV até 20 s) antes do cliente que
+     * abre em 1 s. Se os dois não dão, vale a resposta da conta quando os clientes só pediram login (ela diz mais)
+     */
+    private suspend fun race(id: String): Stream = kotlinx.coroutines.coroutineScope {
+        suspend fun <T> attempt(f: suspend () -> T): Result<T> = try { Result.success(f()) } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Result.failure(e)
+        }
+        val signed = async { attempt { account(id) } }
+        val anon = async { attempt { clients(id, racing = true) } }
+        var signedR: Result<Stream?>? = null
+        var anonR: Result<Stream>? = null
+        while (signedR == null || anonR == null) {
+            kotlinx.coroutines.selects.select<Unit> {
+                if (signedR == null) signed.onAwait { signedR = it }
+                if (anonR == null) anon.onAwait { anonR = it }
+            }
+            anonR?.getOrNull()?.let { signed.cancel(); BotWall.ok(id); return@coroutineScope it }
+            signedR?.getOrNull()?.let { anon.cancel(); accountFailedAt = 0L; return@coroutineScope it }
+        }
+        val accountError = signedR!!.exceptionOrNull()
+        if (accountError != null && (accountError as? YtError)?.kind != YtError.Kind.NETWORK) {
+            accountFailedAt = Sys.nowMs()
+            PlayerLog.note("$id · a conta não deu: os próximos vídeos vão pelos clientes sem conta primeiro")
+        }
+        val anonError = anonR!!.exceptionOrNull()!!
+        throw if (accountError is YtError && (anonError as? YtError)?.kind == YtError.Kind.LOGIN) accountError else anonError
     }
 
     @Volatile private var accountFailedAt = 0L
@@ -141,8 +177,11 @@ object YouTube {
     const val ACCOUNT = "TV_ACCOUNT"
     const val ACCOUNT_WEB = "WEB_SAFARI_ACCOUNT"
 
-    /** Tries each player client until one gives playable URLs; [accountRefused]: a conta já foi tentada antes e não deu */
-    private suspend fun clients(id: String, accountRefused: YtError? = null): Stream {
+    /**
+     * Tries each player client until one gives playable URLs; [accountRefused]: a conta já foi tentada antes e não deu;
+     * [racing]: a conta corre ao mesmo tempo ([race]), então não é pedida daqui
+     */
+    private suspend fun clients(id: String, accountRefused: YtError? = null, racing: Boolean = false): Stream {
         // the front door first: the web player's own way (SABR, a real browser's token) once its page is up; it
         // starts in the background after the first video, so that one never waits for it
         if (Sabr.first && Sabr.warm) {
@@ -198,7 +237,7 @@ object YouTube {
             BotWall.hit(id, e)
             // a conta já tentada: a resposta dela diz mais que o "pede login" dos clientes
             if (accountRefused != null) throw accountRefused
-            if (useAccount) account(id)?.let { return it }
+            if (useAccount && !racing) account(id)?.let { return it }
         }
         throw e
     }
@@ -220,9 +259,17 @@ object YouTube {
             why += "$name: " + (x.message ?: x.toString()).take(300)
             null
         }
-        way("Safari") { safari(id) }?.let { return it }
-        if (Cipher.available) way("TV") { tv(id, signed = true) }?.let { return it }
-        else why += "TV: sem decifrador neste aparelho"
+        var live = false
+        way("Safari") { safari(id) { live = true } }?.let { return it }
+        // uma live não toca pela TV: os links dela não abrem na conferência, que esperava 20 s até desistir, com a live
+        // só girando. Ela segue direto pelos clientes sem conta
+        if (live) {
+            why += "TV: não serve para live"
+        } else if (Cipher.available) {
+            way("TV") { tv(id, signed = true) }?.let { return it }
+        } else {
+            why += "TV: sem decifrador neste aparelho"
+        }
         throw YtError(ACCOUNT_REFUSED + why.joinToString(" · "), YtError.Kind.LOGIN)
     }
 
@@ -234,7 +281,7 @@ object YouTube {
      * BotGuard da página do SABR ([SabrHost.mint]): um com o id do vídeo no pedido do player, e um com a sessão da
      * conta (o DATASYNC_ID) no endereço da playlist ("/pot/<token>", como no yt-dlp), sem o qual os pedaços dão 403
      */
-    private suspend fun safari(id: String): Stream = PlayerLog.track(id, "WEB_SAFARI (conta)") {
+    private suspend fun safari(id: String, isLive: () -> Unit = {}): Stream = PlayerLog.track(id, "WEB_SAFARI (conta)") {
         val host = Sabr.host
         suspend fun mint(identifier: String): String? = host?.let { h ->
             try { h.mint(identifier) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
@@ -244,6 +291,7 @@ object YouTube {
         PlayerLog.note("$id · WEB_SAFARI (conta) · token do player: ${if (body.containsKey("serviceIntegrityDimensions")) "sim" else "não"}")
         val d = InnerTube.call("player", body, Clients.WEB_SAFARI, signed = true)
         val s = parse(id, d, Clients.WEB_SAFARI) { null }
+        if (s.live) isLive()
         val hls = s.hls ?: throw YtError("No HLS playlist", YtError.Kind.UNAVAILABLE)
         // a playlist recusada iria para o player, que ficaria só girando: conferida até o primeiro pedaço do vídeo.
         // O token dos links vai pela sessão da conta; qual parte do DATASYNC_ID o YouTube quer, o primeiro pedaço diz
@@ -279,10 +327,9 @@ object YouTube {
 
     /** null quando a playlist HLS, a primeira variante e o primeiro pedaço abrem; senão onde e com que código parou */
     private suspend fun hlsRefusal(master: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        fun get(u: String, range: Boolean = false): Pair<Int, String> = runCatching {
-            val b = okhttp3.Request.Builder().url(u)
-            if (range) b.header("Range", "bytes=0-0")
-            Net.client.newCall(b.build()).execute().use { r -> r.code to (if (r.isSuccessful && !range) r.body?.string().orEmpty() else "") }
+        // o pedaço é pedido como o player pede (sem Range) e só a resposta é lida, sem baixar o pedaço
+        fun get(u: String, body: Boolean = true): Pair<Int, String> = runCatching {
+            Net.client.newCall(okhttp3.Request.Builder().url(u).build()).execute().use { r -> r.code to (if (r.isSuccessful && body) r.body?.string().orEmpty() else "") }
         }.getOrDefault(1 to "")
         val (c1, m) = get(master)
         if (c1 !in 200..299) return@withContext "playlist HTTP $c1"
@@ -290,7 +337,7 @@ object YouTube {
         val (c2, v) = get(variant)
         if (c2 !in 200..299) return@withContext "variante HTTP $c2; ${linkInfo(variant)}"
         val piece = v.lines().firstOrNull { it.startsWith("http") } ?: return@withContext "variante sem pedaços"
-        val (c3, _) = get(piece, range = true)
+        val (c3, _) = get(piece, body = false)
         if (c3 !in 200..299) "pedaço HTTP $c3; ${linkInfo(piece)}" else null
     }
 

@@ -61,6 +61,7 @@ import app.tubehaus.engine.Dash
 import app.tubehaus.engine.Format
 import app.tubehaus.engine.Net
 import app.tubehaus.engine.Stream
+import app.tubehaus.engine.Sys
 import app.tubehaus.engine.YouTube
 import app.tubehaus.ui.PlayOptions
 import app.tubehaus.ui.PlayerState
@@ -298,6 +299,9 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         exo.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) { if (exo.isPlaying) lastPos = exo.currentPosition; sync() }
             override fun onCues(cueGroup: CueGroup) { captions?.setCues(placed(cueGroup.cues)) }
+            // Perfect Tube: o Diagnóstico mostra quanto o vídeo aberto levou até o primeiro quadro, e por qual cliente
+            override fun onRenderedFirstFrame() { stream?.let { PlayerLog.started(it.id, it.client, loadedAt) } }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) stream?.let { PlayerLog.started(it.id, it.client, loadedAt) } }
             override fun onPlayerError(error: PlaybackException) {
                 st.update { it.copy(error = error.message ?: error.errorCodeName) }
                 // Perfect Tube: o Diagnóstico do player mostra por que o vídeo não abriu depois de os links virem
@@ -397,6 +401,9 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         }
     }
 
+    /** Perfect Tube, para o Diagnóstico: quando o player recebeu o vídeo atual ([PlayerLog.started]) */
+    private var loadedAt = 0L
+
     /** Perfect Tube, para o Diagnóstico: a live atual já tocou, quantas vezes parou para carregar, avisos de quadros perdidos */
     private var liveReady = false
     private var liveStalls = 0
@@ -493,6 +500,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
             liveLoadsOk = 0; liveLoadsFailed = 0; liveLoadNotes = 0; liveLastLoad = "nenhum"; liveWatchNotes = 0; liveWatchAt = 0L
         }
         liveWaitSince = android.os.SystemClock.elapsedRealtime()
+        loadedAt = Sys.nowMs()
         stream = s
         opts = o
         caption = o.captions
