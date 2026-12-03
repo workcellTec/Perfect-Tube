@@ -333,7 +333,8 @@ fun TvWatch(app: AppState) {
                     val cid = v?.channelId?.ifEmpty { pb.details?.channelId } ?: ""
                     if (cid.isNotEmpty()) {
                         val name = v?.author?.ifEmpty { pb.details?.author } ?: ""
-                        val pic = pb.details?.avatar?.ifEmpty { null } ?: channelAvatar(app, cid, v?.avatar ?: "")
+                        val listed = channelAvatar(app, cid, v?.avatar ?: "")
+                        val pic = pb.details?.avatar?.ifEmpty { null } ?: listed
                         TvChannelChip(name, pic, pb.details?.subsText ?: "") { app.go(Screen.Channel(cid, name)) }
                         val subbed = cid in lib.subs
                         TvPill(tr(if (subbed) "Subscribed" else "Subscribe"), subbed) { app.store.subscribe(cid, name, pic, !subbed) }

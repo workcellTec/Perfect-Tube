@@ -155,9 +155,11 @@ fun LeadVideo(app: AppState, page: Screen, thumb: String?) = androidx.compose.ru
  */
 @Composable
 fun rememberVideoTint(v: app.tubehaus.engine.Video?, base: Color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer): Color {
+    // both asked for every time, as in rememberPictureGlass
+    val face = rememberBannerAccent(v?.avatar)
+    val picture = rememberBannerAccent(v?.thumb)
     if ((LocalHaze.current ?: LocalPlayerHaze.current) == null) return base
-    val seed = rememberBannerAccent(v?.avatar) ?: rememberBannerAccent(v?.thumb) ?: accent
-    return androidx.compose.ui.graphics.lerp(base, seed, 0.3f)
+    return androidx.compose.ui.graphics.lerp(base, face ?: picture ?: accent, 0.3f)
 }
 
 /**
