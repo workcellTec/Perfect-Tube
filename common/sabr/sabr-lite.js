@@ -227028,6 +227028,11 @@ expected=${expectedLengthBytes}, received=${loadedLengthBytes}`);
       });
       return JSON.stringify(d2);
     },
+    /** Perfect Tube: um token BotGuard para [identifier] (o id do vídeo para o player; a sessão da conta para os links do vídeo) */
+    async mint(identifier) {
+      const m2 = await getMinter();
+      return await m2.m.mintAsWebsafeString(identifier);
+    },
     /** a caption file whose address wants a token: its text, or "" */
     async caption(vid, url) {
       const ver = sessions.get(vid)?.ver || "2.20261119.01.00";
