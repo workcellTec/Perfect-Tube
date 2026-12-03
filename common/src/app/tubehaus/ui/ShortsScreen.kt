@@ -374,7 +374,7 @@ private fun ShortPage(app: AppState, v: Video, s: Stream?, active: Boolean) {
             // the bottom left: the channel with its Subscribe button, then the title (tap for all of it). Perfect Tube:
             // in a card of glass over the picture (Frosted glass on), as are the buttons on the right
             val card = app.store.settings.value.glass
-            val glass = if (card) rememberPictureGlass(app, full) else null
+            val glass = rememberPictureGlass(app, full).takeIf { card }
             val cardShape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = if (card) 10.dp else 12.dp, end = 76.dp, bottom = 18.dp)
                 .then(if (glass != null) Modifier.clip(cardShape).background(glass).border(1.dp, pictureRim, cardShape).padding(horizontal = 12.dp, vertical = 10.dp) else Modifier)) {
@@ -451,8 +451,10 @@ private fun RoundAction(icon: ImageVector, label: String, count: String? = null,
         was = on
     }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // the sparks (the like only): asked for on every button, so no composable runs only some of the time
+    val sparks = Modifier.likeBurst(burst && on)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        IconButton(onClick = { haptic.performHapticFeedback(if (on) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn); onClick() }, modifier = Modifier.then(if (burst) Modifier.likeBurst(on) else Modifier).size(48.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+        IconButton(onClick = { haptic.performHapticFeedback(if (on) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn); onClick() }, modifier = sparks.size(48.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
             .then(if (glass == null) Modifier.background(Color(0x33000000), CircleShape) else Modifier.background(glass, CircleShape).border(1.dp, pictureRim, CircleShape))) {
             Icon(icon, label, tint = Color.White, modifier = Modifier.size(28.dp))
         }
