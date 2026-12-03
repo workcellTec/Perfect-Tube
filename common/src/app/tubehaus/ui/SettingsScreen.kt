@@ -1010,7 +1010,7 @@ internal fun LogsDialog(app: AppState, close: () -> Unit) {
         append(log)
         if (music.isNotEmpty()) {
             if (isNotEmpty()) append("\n\n")
-            append(app.tubehaus.account.AccountText.t("Last separation:")).append('\n').append(music)
+            append(AccountText.t("Last separation:")).append('\n').append(music)
         }
     }
     AlertDialog(
