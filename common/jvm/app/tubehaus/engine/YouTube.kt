@@ -1,6 +1,5 @@
 package app.tubehaus.engine
 
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlin.concurrent.Volatile
@@ -63,8 +62,8 @@ object YouTube {
     @Volatile var force: String = ""
 
     /**
-     * Perfect Tube (Configurações → Player, ligado de início): com uma conta Google conectada, todo vídeo é pedido
-     * primeiro pela conta ([account]), com o token BotGuard do site; os clientes sem conta ficam de reserva.
+     * Perfect Tube (Configurações → Player, ligado de início): com uma conta Google conectada, todo vídeo é pedido só
+     * pela conta ([account]), com o token BotGuard do site, como no app do YouTube; os clientes sem conta não entram.
      */
     @Volatile var useAccount = false
 
@@ -73,6 +72,8 @@ object YouTube {
         if (Sabr.available) "SABR" else null, if (Cipher.available) "TV" else null)
 
     suspend fun stream(id: String): Stream {
+        // Perfect Tube: com a conta conectada, só ela, como no app do YouTube (nem método escolhido nem servidor)
+        if (signedIn()) return liveOr(id, account(id))
         when (force) {
             "VISIONOS" -> return forced(id) { player(id, Clients.VISIONOS) }
             "IOS_PRODUCER" -> return forced(id) { player(id, Clients.IOS_PRODUCER) }
@@ -94,9 +95,9 @@ object YouTube {
     }
 
     /**
-     * Perfect Tube: o método escolhido no player, mas quando ele esbarra no bloqueio da rede ("pede login") o vídeo
-     * segue pelo caminho de sempre (os outros clientes, o outro tipo de endereço, a conta Google), em vez de parar
-     * ali: um método escolhido uma vez não pode deixar o app preso no bloqueio
+     * Perfect Tube: o método escolhido no player (sem a conta), mas quando ele esbarra no bloqueio da rede ("pede
+     * login") o vídeo segue pelo caminho automático, em vez de parar ali: um método escolhido uma vez não pode deixar o
+     * app preso no bloqueio
      */
     private suspend fun forced(id: String, f: suspend () -> Stream): Stream = try { f() } catch (e: YtError) {
         if (e.kind != YtError.Kind.LOGIN) throw e
@@ -109,79 +110,41 @@ object YouTube {
     private const val WARM_ID = "jNQXAC9IVRw"
     private val warmScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
-    /** opens the front door in the background (at start, a few seconds in, so the first video is fast too) */
+    /**
+     * opens the front door in the background (at start, a few seconds in, so the first video is fast too). Pela conta
+     * ([signedIn]) só a página do BotGuard sobe, para os tokens da conta: nenhum vídeo é pedido sem conta
+     */
     fun prewarm(delayMs: Long = 0) {
-        if (!Sabr.first || Sabr.warm || warming || BotWall.on) return
         val h = Sabr.host ?: return
+        if (warming) return
         warming = true
-        warmScope.launch { try { if (delayMs > 0) kotlinx.coroutines.delay(delayMs); if (Sabr.available) { h.warm(); runCatching { Sabr.prepare(WARM_ID) } } } finally { warming = false } }
+        warmScope.launch {
+            try {
+                if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
+                if (signedIn()) h.warm()
+                else if (Sabr.first && !Sabr.warm && !BotWall.on && Sabr.available) { h.warm(); runCatching { Sabr.prepare(WARM_ID) } }
+            } finally { warming = false }
+        }
     }
 
+    /** a conta Google conectada e ligada para o player ([useAccount]) */
+    private fun signedIn() = useAccount && InnerTube.signer?.invoke(Clients.WEB_SAFARI) != null
+
     /**
-     * From this device. Com a conta conectada ([useAccount]) ela é pedida em todo vídeo, desde o primeiro pedido: o
-     * bloqueio da rede ("pede login") não vale para ela. Fora de um bloqueio ela corre junto com os clientes sem conta
-     * ([race]) e vale quem entregar primeiro; num bloqueio ([BotWall]) ela vai sozinha primeiro, porque os clientes sem
-     * conta só pedem login e mais pedidos mantêm o bloqueio. Sem conta, durante um bloqueio um vídeo recusado há pouco
-     * não é pedido de novo; um vídeo que toca sem a conta encerra a pausa.
+     * From this device, sem a conta Google (com ela, [stream] vai só por [account]). Durante um bloqueio um vídeo
+     * recusado há pouco não é pedido de novo; um vídeo que toca encerra a pausa.
      */
     private suspend fun device(id: String): Stream {
-        val signedIn = useAccount && InnerTube.signer?.invoke(Clients.WEB_SAFARI) != null
-        if (!signedIn) BotWall.recent(id)?.let { throw it }
-        var refused: YtError? = null
-        // a conta recusada há pouco (a TV pela conta espera até 20 s): fora de um bloqueio, só os clientes por um tempo;
-        // eles chamam a conta se o bloqueio aparecer
-        if (signedIn && !BotWall.on && Sys.nowMs() - accountFailedAt > ACCOUNT_RETRY_MS) return race(id)
-        if (signedIn && BotWall.on) {
-            try { account(id)?.let { accountFailedAt = 0L; return it } } catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e; refused = e }
-            accountFailedAt = Sys.nowMs()
-            PlayerLog.note("$id · a conta não deu: seguindo pelos clientes sem conta")
-        }
-        return clients(id, refused).also { if (it.client != ACCOUNT && it.client != ACCOUNT_WEB) BotWall.ok(id) }
+        BotWall.recent(id)?.let { throw it }
+        return clients(id).also { BotWall.ok(id) }
     }
-
-    /**
-     * a conta ([account]) e os clientes sem conta ([clients]) ao mesmo tempo: o primeiro que entregar toca e o outro
-     * para. Em série, a conta recusada segurava cada vídeo uns 25 s (Safari 3 s, TV até 20 s) antes do cliente que
-     * abre em 1 s. Se os dois não dão, vale a resposta da conta quando os clientes só pediram login (ela diz mais)
-     */
-    private suspend fun race(id: String): Stream = kotlinx.coroutines.coroutineScope {
-        suspend fun <T> attempt(f: suspend () -> T): Result<T> = try { Result.success(f()) } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            Result.failure(e)
-        }
-        val signed = async { attempt { account(id) } }
-        val anon = async { attempt { clients(id, racing = true) } }
-        var signedR: Result<Stream?>? = null
-        var anonR: Result<Stream>? = null
-        while (signedR == null || anonR == null) {
-            kotlinx.coroutines.selects.select<Unit> {
-                if (signedR == null) signed.onAwait { signedR = it }
-                if (anonR == null) anon.onAwait { anonR = it }
-            }
-            anonR?.getOrNull()?.let { signed.cancel(); BotWall.ok(id); return@coroutineScope it }
-            signedR?.getOrNull()?.let { anon.cancel(); accountFailedAt = 0L; return@coroutineScope it }
-        }
-        val accountError = signedR!!.exceptionOrNull()
-        if (accountError != null && (accountError as? YtError)?.kind != YtError.Kind.NETWORK) {
-            accountFailedAt = Sys.nowMs()
-            PlayerLog.note("$id · a conta não deu: os próximos vídeos vão pelos clientes sem conta primeiro")
-        }
-        val anonError = anonR!!.exceptionOrNull()!!
-        throw if (accountError is YtError && (anonError as? YtError)?.kind == YtError.Kind.LOGIN) accountError else anonError
-    }
-
-    @Volatile private var accountFailedAt = 0L
-    private const val ACCOUNT_RETRY_MS = 10 * 60_000L
 
     /** o nome que um vídeo pego pela conta leva (Stream.client) */
     const val ACCOUNT = "TV_ACCOUNT"
     const val ACCOUNT_WEB = "WEB_SAFARI_ACCOUNT"
 
-    /**
-     * Tries each player client until one gives playable URLs; [accountRefused]: a conta já foi tentada antes e não deu;
-     * [racing]: a conta corre ao mesmo tempo ([race]), então não é pedida daqui
-     */
-    private suspend fun clients(id: String, accountRefused: YtError? = null, racing: Boolean = false): Stream {
+    /** Tries each player client until one gives playable URLs (sem a conta Google: com ela, só [account]) */
+    private suspend fun clients(id: String): Stream {
         // the front door first: the web player's own way (SABR, a real browser's token) once its page is up; it
         // starts in the background after the first video, so that one never waits for it
         if (Sabr.first && Sabr.warm) {
@@ -233,26 +196,17 @@ object YouTube {
             first = null
         }
         val e = first ?: YtError("This video can't be played")
-        if (walled && e.kind == YtError.Kind.LOGIN) {
-            BotWall.hit(id, e)
-            // a conta já tentada: a resposta dela diz mais que o "pede login" dos clientes
-            if (accountRefused != null) throw accountRefused
-            if (useAccount && !racing) account(id)?.let { return it }
-        }
+        if (walled && e.kind == YtError.Kind.LOGIN) BotWall.hit(id, e)
         throw e
     }
 
     /**
      * Perfect Tube ([useAccount]): o vídeo pela conta Google conectada. Primeiro o Safari do site, que com a conta traz
-     * a playlist HLS do vídeo (com o token BotGuard, como o próprio site); se ele não der, o cliente de TV (links
-     * travados, abertos pelo [Cipher]). null sem conta conectada; quando a conta não consegue, um erro
-     * [ACCOUNT_REFUSED] com a resposta de cada caminho, para a tela de erro mostrar.
+     * a playlist HLS do vídeo (com o token BotGuard, como o próprio site); se ele não der, o cliente de TV pela conta
+     * (links travados, abertos pelo [Cipher]). Quando a conta não consegue, um erro [ACCOUNT_REFUSED] com a resposta
+     * de cada caminho, para a tela de erro e o Diagnóstico mostrarem.
      */
-    private suspend fun account(id: String): Stream? {
-        if (InnerTube.signer?.invoke(Clients.TV) == null) {
-            PlayerLog.note("conta: nenhuma conta Google conectada")
-            return null
-        }
+    private suspend fun account(id: String): Stream {
         val why = ArrayList<String>()
         suspend fun way(name: String, f: suspend () -> Stream): Stream? = try { f() } catch (x: Exception) {
             if (x is kotlinx.coroutines.CancellationException || (x is YtError && x.kind == YtError.Kind.NETWORK)) throw x
@@ -260,9 +214,12 @@ object YouTube {
             null
         }
         var live = false
-        way("Safari") { safari(id) { live = true } }?.let { return it }
+        var gone: YtError? = null
+        way("Safari") { safari(id, { live = true }) { gone = it } }?.let { return it }
+        // o próprio vídeo não toca (removido, privado, idade, região): a resposta vale como é, sem a TV
+        gone?.let { throw it }
         // uma live não toca pela TV: os links dela não abrem na conferência, que esperava 20 s até desistir, com a live
-        // só girando. Ela segue direto pelos clientes sem conta
+        // só girando
         if (live) {
             why += "TV: não serve para live"
         } else if (Cipher.available) {
@@ -270,10 +227,11 @@ object YouTube {
         } else {
             why += "TV: sem decifrador neste aparelho"
         }
+        PlayerLog.note("$id · a conta não deu: ${why.joinToString(" · ")}")
         throw YtError(ACCOUNT_REFUSED + why.joinToString(" · "), YtError.Kind.LOGIN)
     }
 
-    /** o começo da mensagem do erro em que a conta Google também foi recusada ([account]) */
+    /** o começo da mensagem do erro em que a conta Google não conseguiu o vídeo ([account]) */
     const val ACCOUNT_REFUSED = "account refused: "
 
     /**
@@ -281,7 +239,7 @@ object YouTube {
      * BotGuard da página do SABR ([SabrHost.mint]): um com o id do vídeo no pedido do player, e um com a sessão da
      * conta (o DATASYNC_ID) no endereço da playlist ("/pot/<token>", como no yt-dlp), sem o qual os pedaços dão 403
      */
-    private suspend fun safari(id: String, isLive: () -> Unit = {}): Stream = PlayerLog.track(id, "WEB_SAFARI (conta)") {
+    private suspend fun safari(id: String, isLive: () -> Unit, unplayable: (YtError) -> Unit): Stream = PlayerLog.track(id, "WEB_SAFARI (conta)") {
         val host = Sabr.host
         suspend fun mint(identifier: String): String? = host?.let { h ->
             try { h.mint(identifier) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
@@ -290,7 +248,7 @@ object YouTube {
         mint(id)?.let { pot -> body["serviceIntegrityDimensions"] = kotlinx.serialization.json.buildJsonObject { put("poToken", kotlinx.serialization.json.JsonPrimitive(pot)) } }
         PlayerLog.note("$id · WEB_SAFARI (conta) · token do player: ${if (body.containsKey("serviceIntegrityDimensions")) "sim" else "não"}")
         val d = InnerTube.call("player", body, Clients.WEB_SAFARI, signed = true)
-        val s = parse(id, d, Clients.WEB_SAFARI) { null }
+        val s = try { parse(id, d, Clients.WEB_SAFARI) { null } } catch (e: YtError) { if (e.kind != YtError.Kind.LOGIN) unplayable(e); throw e }
         if (s.live) isLive()
         // o "n" no caminho da playlist precisa da resposta do script do player, senão todo pedaço dá 403
         val hls = (s.hls ?: throw YtError("No HLS playlist", YtError.Kind.UNAVAILABLE)).let { raw ->

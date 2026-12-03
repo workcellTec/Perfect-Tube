@@ -58,14 +58,20 @@ object PlayerLog {
     }
 
     /**
-     * [id] mostrou o primeiro quadro (ou começou o som): o tempo desde a abertura, separado em achar os links
-     * (até [loadedAt], quando o player recebeu o vídeo) e o player abrir; uma vez por abertura
+     * [id] mostrou o primeiro quadro (ou começou o som): por qual caminho tocou (a conta ou um cliente sem conta) e o
+     * tempo desde a abertura, separado em achar os links (até [loadedAt], quando o player recebeu o vídeo) e o player
+     * abrir; uma vez por abertura
      */
     fun started(id: String, client: String, loadedAt: Long) {
         val at = synchronized(openedAt) { openedAt.remove(id) } ?: return
         val now = Sys.nowMs()
         val links = (loadedAt - at).coerceAtLeast(0)
-        add("$id · primeiro quadro em ${seconds(now - at)} pelo $client (links ${seconds(links)}, player ${seconds(now - at - links)})")
+        val way = when (client) {
+            YouTube.ACCOUNT_WEB -> "pela conta Google (Safari)"
+            YouTube.ACCOUNT -> "pela conta Google (TV)"
+            else -> "sem conta ($client)"
+        }
+        add("$id · tocou $way: primeiro quadro em ${seconds(now - at)} (links ${seconds(links)}, player ${seconds(now - at - links)})")
     }
 
     private fun seconds(ms: Long) = "${ms / 1000},${ms % 1000 / 100} s"

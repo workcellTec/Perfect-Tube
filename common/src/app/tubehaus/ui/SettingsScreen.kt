@@ -668,11 +668,11 @@ private fun SettingsRows(
             Toggle(tr("Read further ahead"), tr("About 20 minutes of the video instead of 5, for fewer stops on a fast connection. Uses more memory") +
                 if (android) " " + tr("(from the next start)") else "", s.longBuffer) { b -> set { it.copy(longBuffer = b) } }
         }
-        // Perfect Tube: quando o YouTube pede login nesta rede ("Sign in to confirm you're not a bot")
-        r.row("player", tr("Use my Google account when YouTube blocks") + " bot login conta account bloqueio", advanced = true) {
+        // Perfect Tube: o player pela conta Google, como no app do YouTube
+        r.row("player", tr("Play videos through my Google account") + " bot login conta account bloqueio", advanced = true) {
             val signedIn = app.account.view.collectAsState().value.signedIn
-            Toggle(tr("Use my Google account when YouTube blocks"),
-                tr("Only when every other way is asked to sign in on this network. It usually works, but it is traffic from an unofficial app on your account: YouTube may warn, limit or suspend it. Turn it off to keep the account out of the player.") +
+            Toggle(tr("Play videos through my Google account"),
+                tr("With a Google account connected, every video goes only through it, as in the YouTube app. Turned off, the player plays without the account.") +
                     if (signedIn) "" else " " + tr("Connect a Google account first."),
                 !s.playerAccountOff) { b -> set { it.copy(playerAccountOff = !b) } }
         }

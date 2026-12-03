@@ -176,7 +176,7 @@ fun ShortsScreen(app: AppState) {
                 player.load(s, PlayOptions(maxHeight = heightCap(s, if (app.platform.metered()) set.maxHeightMobileData else set.maxHeight), codec = set.codec, loop = true, volume = app.store.settings.value.volume, title = s.title, artist = s.author, artwork = v.thumb))
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) { if (current?.id == v.id) current = null; throw e }
-                app.toast(if ((e as? YtError)?.kind == YtError.Kind.LOGIN) tr(BOT_CHECK) else e.message ?: tr("This video can't be played"))
+                app.toast(if ((e as? YtError)?.kind == YtError.Kind.LOGIN) loginMessage(e as YtError) else e.message ?: tr("This video can't be played"))
                 // one that can't be played is skipped
                 if ((e as? YtError)?.kind != YtError.Kind.LOGIN) {
                     delay(1200)
