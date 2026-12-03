@@ -87,6 +87,8 @@ jobs:
           [ -n "$apk" ] || { echo "::error::Nenhum APK gerado"; exit 1; }
           cp "$apk" "PerfectTube-${{ steps.version.outputs.name }}.apk"
           cp "$apk" PerfectTube.apk
+          # o mapa do R8, para ler os erros que o app grava no Diagnóstico (nomes de classe encurtados)
+          cp android/build/outputs/mapping/release/mapping.txt "mapping-${{ steps.version.outputs.name }}.txt" || true
 
       - uses: actions/upload-artifact@v4
         with:
@@ -113,6 +115,7 @@ jobs:
           # release da versão: o atualizador do app procura aqui (um único .apk por release)
           gh release create "perfect-v$VERSION" "PerfectTube-$VERSION.apk" --target "$GITHUB_SHA" \
             --title "Perfect Tube $VERSION" --notes-file notes.md
+          [ -f "mapping-$VERSION.txt" ] && gh release upload "perfect-v$VERSION" "mapping-$VERSION.txt" || true
           gh release list --limit 100 --json tagName,createdAt \
             --jq '[.[] | select(.tagName | startswith("perfect-v"))] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' \
             | while read -r old; do gh release delete "$old" --yes --cleanup-tag || true; done
