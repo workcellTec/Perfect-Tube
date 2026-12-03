@@ -89,6 +89,24 @@ object Cipher {
         return out
     }
 
+    /**
+     * Perfect Tube: o "n" de um endereço de manifesto (a playlist HLS do Safari), que vem no caminho
+     * (".../hls_variant/.../n/<desafio>/..."), não na consulta: sem a resposta, os pedaços dão HTTP 403 (yt-dlp
+     * #15602). O endereço volta igual quando não tem "n"; null quando tem e não deu para resolver.
+     */
+    suspend fun manifest(url: String): String? {
+        val path = url.substringBefore('?')
+        val parts = path.split('/').toMutableList()
+        val start = parts.indexOfFirst { it == "hls_variant" || it == "hls_playlist" || it == "dash" }
+        if (start < 0) return url
+        val at = (start + 1 until parts.size - 1).firstOrNull { parts[it] == "n" }?.plus(1) ?: return url
+        val s = solver ?: return null
+        if (ready() == null) return null
+        val challenge = dec(parts[at])
+        parts[at] = enc(s.solve(listOf(challenge), emptyList())?.get("n:$challenge") ?: return null)
+        return parts.joinToString("/") + url.substring(path.length)
+    }
+
     /** how long the link waits behind the start ad the answer placed (YouTube refuses it until then; about 0.8 of the skip offset) */
     fun prerollMs(d: kotlinx.serialization.json.JsonElement?): Long =
         d.at("adPlacements").arr.filter { it.at("adPlacementRenderer.config.adPlacementConfig.kind").str == "AD_PLACEMENT_KIND_START" }

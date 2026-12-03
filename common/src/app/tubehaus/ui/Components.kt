@@ -265,12 +265,13 @@ fun Video.details(app: AppState, calm: Boolean): String =
  */
 @Composable
 fun channelAvatar(app: AppState, channelId: String, given: String): String {
-    if (given.isNotEmpty() || channelId.isEmpty()) return given
-    app.store.lib.value.subs[channelId]?.thumb?.takeIf { it.isNotEmpty() }?.let { return it }
+    // the same composable calls every time, whatever is known (an early return before them, from a page the Shorts
+    // pager reuses, left Compose's record of the page wrong: the app closed while scrolling the Shorts)
     val known = app.store.avatars.state.collectAsState().value[channelId]
-    if (known != null) return known
-    LaunchedEffect(channelId) { ChannelAvatars.fetch(app, channelId) }
-    return ""
+    val found = if (given.isNotEmpty() || channelId.isEmpty()) given
+        else app.store.lib.value.subs[channelId]?.thumb?.takeIf { it.isNotEmpty() } ?: known
+    LaunchedEffect(channelId, found == null) { if (found == null) ChannelAvatars.fetch(app, channelId) }
+    return found ?: ""
 }
 
 private object ChannelAvatars {

@@ -18,17 +18,21 @@ object PlayerLog {
 
     fun note(text: String) = add(text)
 
-    /** a tentativa de [client] para [id], anotada com o resultado */
-    suspend fun <T> track(id: String, client: String, block: suspend () -> T): T = try {
-        block().also { add("$id · $client · OK") }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: YtError) {
-        add("$id · $client · ${label(e)}")
-        throw e
-    } catch (e: Exception) {
-        add("$id · $client · erro: ${e.message?.take(120)}")
-        throw e
+    /** a tentativa de [client] para [id], anotada com o resultado e quanto ela levou */
+    suspend fun <T> track(id: String, client: String, block: suspend () -> T): T {
+        val began = Sys.nowMs()
+        fun took() = "em ${seconds(Sys.nowMs() - began)}"
+        return try {
+            block().also { add("$id · $client · OK ${took()}") }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: YtError) {
+            add("$id · $client · ${label(e)} (${took()})")
+            throw e
+        } catch (e: Exception) {
+            add("$id · $client · erro: ${e.message?.take(MESSAGE)} (${took()})")
+            throw e
+        }
     }
 
     private fun label(e: YtError): String = when (e.kind) {
@@ -37,7 +41,34 @@ object PlayerLog {
         YtError.Kind.UNAVAILABLE -> "indisponível"
         YtError.Kind.NETWORK -> "sem conexão"
         YtError.Kind.OTHER -> "erro"
-    } + ": " + (e.message ?: "").take(120)
+    } + ": " + (e.message ?: "").take(MESSAGE)
+
+    /** o motivo inteiro de uma recusa (as três tentativas do Safari pela conta passam de 120 letras) */
+    private const val MESSAGE = 400
+
+    /** quando cada vídeo foi aberto pela pessoa, até ele começar a tocar ([started]) */
+    private val openedAt = HashMap<String, Long>()
+
+    /** a pessoa abriu [id] (não conta as pré-cargas) */
+    fun opened(id: String) {
+        synchronized(openedAt) {
+            if (openedAt.size > 20) openedAt.clear()
+            openedAt[id] = Sys.nowMs()
+        }
+    }
+
+    /**
+     * [id] mostrou o primeiro quadro (ou começou o som): o tempo desde a abertura, separado em achar os links
+     * (até [loadedAt], quando o player recebeu o vídeo) e o player abrir; uma vez por abertura
+     */
+    fun started(id: String, client: String, loadedAt: Long) {
+        val at = synchronized(openedAt) { openedAt.remove(id) } ?: return
+        val now = Sys.nowMs()
+        val links = (loadedAt - at).coerceAtLeast(0)
+        add("$id · primeiro quadro em ${seconds(now - at)} pelo $client (links ${seconds(links)}, player ${seconds(now - at - links)})")
+    }
+
+    private fun seconds(ms: Long) = "${ms / 1000},${ms % 1000 / 100} s"
 
     private fun add(text: String) {
         val net = runCatching { network() }.getOrDefault("")
