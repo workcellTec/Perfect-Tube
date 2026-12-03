@@ -6,6 +6,11 @@ package app.tubehaus.ui
 // python3 tools/pt-br-faltando.py
 
 internal val PT_BR by lazy { mapOf(
+    // Configurações: atalhos no cartão da conta
+    "Update app" to "Atualizar app",
+    "Logs and records" to "Logs e registros",
+    "Looking for a new version…" to "Procurando versão nova…",
+    "TubeHaus is up to date" to "O Perfect Tube está atualizado",
     // Tela Você: esconder as playlists
     "Playlists on You" to "Playlists na tela Você",
     "Watch later, Liked videos and your playlists on the You page. Nothing is deleted" to "Assistir mais tarde, Vídeos marcados com gostei e suas playlists na tela Você. Nada é apagado",
