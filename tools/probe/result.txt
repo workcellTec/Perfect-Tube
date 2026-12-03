@@ -1,5 +1,49 @@
-vídeos: ['jfKfPfyJRdk']
+vídeos: ['0qrR4JfCab4', 'F8vwvPGMP8E', 'X3jNUYrY6Yk', '_8nunRYup_I', 'r__NzpguvhI', 'fLNFvcLz2Vg']
+0qrR4JfCab4 VISIONOS LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+0qrR4JfCab4 IOS LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+0qrR4JfCab4 WEB_SAFARI falhou HTTP Error 400: Bad Request
+0qrR4JfCab4 MWEB LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
 
-== jfKfPfyJRdk 'lofi hip hop radio 📚 beats to relax/study to' status=UNPLAYABLE isLive=None latency=MDE_STREAM_OPTIMIZATIONS_RENDERER_LATENCY_NORMAL isLowLatency=False
+== 0qrR4JfCab4 '' status=LOGIN_REQUIRED isLive=None latency=None isLowLatency=None
+   adaptive: []
+   dash: False
+F8vwvPGMP8E VISIONOS LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+F8vwvPGMP8E IOS LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+F8vwvPGMP8E WEB_SAFARI falhou HTTP Error 400: Bad Request
+F8vwvPGMP8E MWEB LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+
+== F8vwvPGMP8E '' status=LOGIN_REQUIRED isLive=None latency=None isLowLatency=None
+   adaptive: []
+   dash: False
+X3jNUYrY6Yk VISIONOS LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+X3jNUYrY6Yk IOS LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+X3jNUYrY6Yk WEB_SAFARI falhou HTTP Error 400: Bad Request
+X3jNUYrY6Yk MWEB LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+
+== X3jNUYrY6Yk '' status=LOGIN_REQUIRED isLive=None latency=None isLowLatency=None
+   adaptive: []
+   dash: False
+_8nunRYup_I VISIONOS LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+_8nunRYup_I IOS LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+_8nunRYup_I WEB_SAFARI falhou HTTP Error 400: Bad Request
+_8nunRYup_I MWEB LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+
+== _8nunRYup_I '' status=LOGIN_REQUIRED isLive=None latency=None isLowLatency=None
+   adaptive: []
+   dash: False
+r__NzpguvhI VISIONOS LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+r__NzpguvhI IOS LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+r__NzpguvhI WEB_SAFARI falhou HTTP Error 400: Bad Request
+r__NzpguvhI MWEB LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+
+== r__NzpguvhI '' status=LOGIN_REQUIRED isLive=None latency=None isLowLatency=None
+   adaptive: []
+   dash: False
+fLNFvcLz2Vg VISIONOS LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+fLNFvcLz2Vg IOS LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+fLNFvcLz2Vg WEB_SAFARI falhou HTTP Error 400: Bad Request
+fLNFvcLz2Vg MWEB LOGIN_REQUIRED Faça login para confirmar que você não é um bot 
+
+== fLNFvcLz2Vg '' status=LOGIN_REQUIRED isLive=None latency=None isLowLatency=None
    adaptive: []
    dash: False
