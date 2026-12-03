@@ -59,8 +59,10 @@ object LiveDvr {
             path.startsWith("/dvr/m") -> {
                 val m = media[q["k"]] ?: return reply(404, "text/plain", ByteArray(0))
                 m.used = System.currentTimeMillis()
-                val text = runCatching { kotlinx.coroutines.runBlocking { Net.get(m.url) } }.getOrNull()
-                    ?: return reply(502, "text/plain", ByteArray(0))
+                val text = runCatching { kotlinx.coroutines.runBlocking { Net.get(m.url) } }
+                    // Perfect Tube: a playlist que o YouTube recusou aparece no Diagnóstico do player
+                    .onFailure { PlayerLog.note("ao vivo · a playlist do YouTube falhou na volta no tempo: ${it.message?.take(100)}") }
+                    .getOrNull() ?: return reply(502, "text/plain", ByteArray(0))
                 reply(200, "application/vnd.apple.mpegurl", longer(m, text, q["k"]!!).toByteArray())
             }
             // /dvr/s/<k>/<n>/seg.ts: a file name ending in .ts, which some players look for
@@ -119,6 +121,8 @@ object LiveDvr {
             if (got != null) return reply(200, got.first, got.second)
             if (code == 404 || code == 403) break
         }
+        // 404 é só um trecho que o YouTube não guarda mais: os outros códigos vão para o Diagnóstico
+        if (code != 404) PlayerLog.note("ao vivo · pedaço antigo $n falhou na volta no tempo: HTTP $code")
         reply(if (code == 404) 404 else 502, "text/plain", ByteArray(0))
     }
 
