@@ -163,6 +163,7 @@ class WebSabr(private val context: Context) : SabrHost {
 
     override suspend fun prepare(id: String, hl: String, gl: String) = ask("__thSabr.prepare(${q(id)},${q(hl)},${q(gl)})", 45_000)
     override suspend fun caption(id: String, url: String) = ask("__thSabr.caption(${q(id)},${q(url)})", 45_000)
+    override suspend fun mint(identifier: String) = ask("__thSabr.mint(${q(identifier)})", 45_000)
     override fun start(run: Int, id: String, index: Int, startMs: Long) = js("__thSabr.start($run,${q(id)},$index,$startMs)")
     override fun allow(run: Int, upTo: Long) = js("__thSabr.allow($run,$upTo)")
     override fun stop(run: Int) = js("__thSabr.stop($run)")

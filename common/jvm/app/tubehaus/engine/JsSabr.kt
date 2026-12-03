@@ -232,6 +232,7 @@ class JsSabr(
     override suspend fun prepare(id: String, hl: String, gl: String) =
         ask("prepare", id, hl, gl) ?: if (engine == null && !broken) { log("prepare again in a fresh engine"); ask("prepare", id, hl, gl) } else null
     override suspend fun caption(id: String, url: String) = ask("caption", id, url)
+    override suspend fun mint(identifier: String) = ask("mint", identifier)
     override fun start(run: Int, id: String, index: Int, startMs: Long) { log("start $run $id #$index from $startMs ms"); fire("start", run, id, index, startMs) }
     override fun allow(run: Int, upTo: Long) = fire("allow", run, upTo)
     override fun stop(run: Int) = fire("stop", run)
@@ -262,6 +263,7 @@ class Fallback(private val js: JsSabr, private val backup: () -> SabrHost?) : Sa
     }
     override suspend fun prepare(id: String, hl: String, gl: String) = tried { it.prepare(id, hl, gl) }
     override suspend fun caption(id: String, url: String) = tried { it.caption(id, url) }
+    override suspend fun mint(identifier: String) = tried { it.mint(identifier) }
     override fun start(run: Int, id: String, index: Int, startMs: Long) = now().start(run, id, index, startMs)
     override fun allow(run: Int, upTo: Long) = now().allow(run, upTo)
     override fun stop(run: Int) = now().stop(run)

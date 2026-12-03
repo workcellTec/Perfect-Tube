@@ -253,6 +253,7 @@ class BrowserSabr(private val profile: File) : SabrHost {
     override suspend fun warm() { ready() }
     override suspend fun prepare(id: String, hl: String, gl: String) = ask("__thSabr.prepare(${q(id)},${q(hl)},${q(gl)})")
     override suspend fun caption(id: String, url: String) = ask("__thSabr.caption(${q(id)},${q(url)})")
+    override suspend fun mint(identifier: String) = ask("__thSabr.mint(${q(identifier)})")
     override fun start(run: Int, id: String, index: Int, startMs: Long) = if (debug) { System.err.println("sabr start $run $id #$index from $startMs ms"); fire("__thSabr.start($run,${q(id)},$index,$startMs)") } else fire("__thSabr.start($run,${q(id)},$index,$startMs)")
     override fun allow(run: Int, upTo: Long) = fire("__thSabr.allow($run,$upTo)")
     override fun stop(run: Int) = fire("__thSabr.stop($run)")

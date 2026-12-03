@@ -12,6 +12,8 @@ interface SabrHost {
     suspend fun prepare(id: String, hl: String, gl: String): String?
     /** a caption file whose address wants a token, or null */
     suspend fun caption(id: String, url: String): String?
+    /** Perfect Tube: um token BotGuard (PO token) para [identifier]; null quando este jeito de rodar não sabe fazer */
+    suspend fun mint(identifier: String): String? = null
     /** starts fetch [run]: format [index] of the video's adaptiveFormats, from [startMs] */
     fun start(run: Int, id: String, index: Int, startMs: Long)
     /** fetch [run] may go on up to byte [upTo] of its format for now */

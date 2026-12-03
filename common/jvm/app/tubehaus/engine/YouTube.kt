@@ -62,8 +62,8 @@ object YouTube {
     @Volatile var force: String = ""
 
     /**
-     * Perfect Tube (Configurações → Player, desligado de início): quando todos os clientes pedem login, a conta Google
-     * conectada pede o vídeo pelo cliente de TV. Quase sempre passa, mas é tráfego de app não oficial na conta.
+     * Perfect Tube (Configurações → Player, ligado de início): com uma conta Google conectada, todo vídeo é pedido
+     * primeiro pela conta ([account]), com o token BotGuard do site; os clientes sem conta ficam de reserva.
      */
     @Volatile var useAccount = false
 
@@ -117,25 +117,32 @@ object YouTube {
     }
 
     /**
-     * From this device. Durante um bloqueio ([BotWall]) um vídeo recusado há pouco não é pedido de novo (com a conta
-     * ligada, sim: ela passa); um vídeo que toca sem a conta encerra a pausa.
+     * From this device. Com a conta conectada ([useAccount]) ela vai primeiro, desde o primeiro pedido: o bloqueio da
+     * rede ("pede login") não vale para ela. Sem conta, durante um bloqueio ([BotWall]) um vídeo recusado há pouco não
+     * é pedido de novo; um vídeo que toca sem a conta encerra a pausa.
      */
     private suspend fun device(id: String): Stream {
-        if (!useAccount) BotWall.recent(id)?.let { throw it }
-        // em pleno bloqueio, com a conta: ela primeiro, sem a rodada de clientes que o YouTube recusaria de novo
-        // (o player pede o vídeo outra vez a cada falha, e cada rodada a mais mantém a rede marcada)
-        if (useAccount && BotWall.on) {
-            try { account(id)?.let { return it } } catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e }
+        val signedIn = useAccount && InnerTube.signer?.invoke(Clients.WEB_SAFARI) != null
+        if (!signedIn) BotWall.recent(id)?.let { throw it }
+        var refused: YtError? = null
+        // a conta recusada há pouco (a TV pela conta espera até 20 s): fora de um bloqueio, os clientes primeiro por um tempo
+        if (signedIn && (BotWall.on || Sys.nowMs() - accountFailedAt > ACCOUNT_RETRY_MS)) {
+            try { account(id)?.let { accountFailedAt = 0L; return it } } catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e; refused = e }
+            accountFailedAt = Sys.nowMs()
+            PlayerLog.note("$id · a conta não deu: seguindo pelos clientes sem conta")
         }
-        return clients(id).also { if (it.client != ACCOUNT && it.client != ACCOUNT_WEB) BotWall.ok(id) }
+        return clients(id, refused).also { if (it.client != ACCOUNT && it.client != ACCOUNT_WEB) BotWall.ok(id) }
     }
+
+    @Volatile private var accountFailedAt = 0L
+    private const val ACCOUNT_RETRY_MS = 10 * 60_000L
 
     /** o nome que um vídeo pego pela conta leva (Stream.client) */
     const val ACCOUNT = "TV_ACCOUNT"
     const val ACCOUNT_WEB = "WEB_SAFARI_ACCOUNT"
 
-    /** Tries each player client until one gives playable URLs. */
-    private suspend fun clients(id: String): Stream {
+    /** Tries each player client until one gives playable URLs; [accountRefused]: a conta já foi tentada antes e não deu */
+    private suspend fun clients(id: String, accountRefused: YtError? = null): Stream {
         // the front door first: the web player's own way (SABR, a real browser's token) once its page is up; it
         // starts in the background after the first video, so that one never waits for it
         if (Sabr.first && Sabr.warm) {
@@ -189,16 +196,18 @@ object YouTube {
         val e = first ?: YtError("This video can't be played")
         if (walled && e.kind == YtError.Kind.LOGIN) {
             BotWall.hit(id, e)
+            // a conta já tentada: a resposta dela diz mais que o "pede login" dos clientes
+            if (accountRefused != null) throw accountRefused
             if (useAccount) account(id)?.let { return it }
         }
         throw e
     }
 
     /**
-     * Perfect Tube ([useAccount]): o vídeo pela conta Google conectada, depois de todos os clientes pedirem login.
-     * Primeiro o cliente de TV (links travados, abertos pelo [Cipher]); se ele não der, o Safari do site, que com a
-     * conta traz a playlist HLS do vídeo, que toca sem token. null sem conta conectada; quando a conta também não
-     * consegue, um erro [ACCOUNT_REFUSED] com a resposta de cada caminho, para a tela de erro mostrar.
+     * Perfect Tube ([useAccount]): o vídeo pela conta Google conectada. Primeiro o Safari do site, que com a conta traz
+     * a playlist HLS do vídeo (com o token BotGuard, como o próprio site); se ele não der, o cliente de TV (links
+     * travados, abertos pelo [Cipher]). null sem conta conectada; quando a conta não consegue, um erro
+     * [ACCOUNT_REFUSED] com a resposta de cada caminho, para a tela de erro mostrar.
      */
     private suspend fun account(id: String): Stream? {
         if (InnerTube.signer?.invoke(Clients.TV) == null) {
@@ -208,26 +217,64 @@ object YouTube {
         val why = ArrayList<String>()
         suspend fun way(name: String, f: suspend () -> Stream): Stream? = try { f() } catch (x: Exception) {
             if (x is kotlinx.coroutines.CancellationException || (x is YtError && x.kind == YtError.Kind.NETWORK)) throw x
-            why += "$name: " + (x.message ?: x.toString()).take(140)
+            why += "$name: " + (x.message ?: x.toString()).take(300)
             null
         }
+        way("Safari") { safari(id) }?.let { return it }
         if (Cipher.available) way("TV") { tv(id, signed = true) }?.let { return it }
         else why += "TV: sem decifrador neste aparelho"
-        way("Safari") { safari(id) }?.let { return it }
         throw YtError(ACCOUNT_REFUSED + why.joinToString(" · "), YtError.Kind.LOGIN)
     }
 
     /** o começo da mensagem do erro em que a conta Google também foi recusada ([account]) */
     const val ACCOUNT_REFUSED = "account refused: "
 
-    /** o site no Safari, pela conta: só a playlist HLS (os outros formatos do site pedem um token que o app não tem) */
+    /**
+     * o site no Safari, pela conta: a playlist HLS, com os tokens BotGuard (PO token) que o site manda, feitos pelo
+     * BotGuard da página do SABR ([SabrHost.mint]): um com o id do vídeo no pedido do player, e um com a sessão da
+     * conta (o DATASYNC_ID) no endereço da playlist ("/pot/<token>", como no yt-dlp), sem o qual os pedaços dão 403
+     */
     private suspend fun safari(id: String): Stream = PlayerLog.track(id, "WEB_SAFARI (conta)") {
-        val d = InnerTube.call("player", mapOf("videoId" to id, "contentCheckOk" to true, "racyCheckOk" to true), Clients.WEB_SAFARI, signed = true)
+        val host = Sabr.host
+        suspend fun mint(identifier: String): String? = host?.let { h ->
+            try { h.mint(identifier) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
+        }
+        val body = mutableMapOf<String, Any?>("videoId" to id, "contentCheckOk" to true, "racyCheckOk" to true)
+        mint(id)?.let { pot -> body["serviceIntegrityDimensions"] = kotlinx.serialization.json.buildJsonObject { put("poToken", kotlinx.serialization.json.JsonPrimitive(pot)) } }
+        PlayerLog.note("$id · WEB_SAFARI (conta) · token do player: ${if (body.containsKey("serviceIntegrityDimensions")) "sim" else "não"}")
+        val d = InnerTube.call("player", body, Clients.WEB_SAFARI, signed = true)
         val s = parse(id, d, Clients.WEB_SAFARI) { null }
         val hls = s.hls ?: throw YtError("No HLS playlist", YtError.Kind.UNAVAILABLE)
-        // a playlist recusada iria para o player, que ficaria só girando: conferida até o primeiro pedaço do vídeo
-        hlsRefusal(hls)?.let { throw YtError("HLS refused ($it)", YtError.Kind.UNAVAILABLE) }
+        // a playlist recusada iria para o player, que ficaria só girando: conferida até o primeiro pedaço do vídeo.
+        // O token dos links vai pela sessão da conta; qual parte do DATASYNC_ID o YouTube quer, o primeiro pedaço diz
+        val tried = ArrayList<String>()
+        for (session in sessionIds(datasyncId(d))) {
+            val pot = mint(session) ?: continue
+            val withPot = hls.trimEnd('/') + "/pot/" + pot
+            val why = hlsRefusal(withPot) ?: return@track s.copy(hls = withPot, video = emptyList(), audio = emptyList(), client = ACCOUNT_WEB)
+            tried += why
+        }
+        if (tried.isEmpty()) PlayerLog.note("$id · WEB_SAFARI (conta) · sem token dos links (${if (host == null) "sem BotGuard neste aparelho" else "BotGuard não respondeu"})")
+        hlsRefusal(hls)?.let { tried += it; throw YtError("HLS refused (${tried.joinToString(" | ")})", YtError.Kind.UNAVAILABLE) }
         s.copy(video = emptyList(), audio = emptyList(), client = ACCOUNT_WEB)
+    }
+
+    /** o DATASYNC_ID da conta: da resposta, ou do menu da conta (guardado por login, o cookie) */
+    @Volatile private var syncCache: Pair<Int, String>? = null
+    private suspend fun datasyncId(d: JsonElement): String {
+        fun of(x: JsonElement?) = x.at("responseContext.mainAppWebResponseContext.datasyncId").str?.trim().orEmpty()
+        val key = InnerTube.signer?.invoke(Clients.WEB_SAFARI)?.get("Cookie").hashCode()
+        of(d).takeIf { it.isNotEmpty() }?.let { syncCache = key to it; return it }
+        syncCache?.takeIf { it.first == key }?.let { return it.second }
+        val menu = try { InnerTube.call("account/account_menu", emptyMap(), Clients.WEB_SAFARI, signed = true) } catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e; null }
+        return of(menu).also { if (it.isNotEmpty()) syncCache = key to it }
+    }
+
+    /** as sessões para o token dos links: "<página>||<usuário>" (ou "<usuário>||"): a primeira parte não vazia, e o todo */
+    private fun sessionIds(sync: String): List<String> {
+        if (sync.isEmpty()) return emptyList()
+        val first = sync.substringBefore("||").ifEmpty { sync.substringAfter("||") }
+        return listOf(first, sync).filter { it.isNotEmpty() }.distinct()
     }
 
     /** null quando a playlist HLS, a primeira variante e o primeiro pedaço abrem; senão onde e com que código parou */
