@@ -672,7 +672,7 @@ private fun SettingsRows(
         r.row("player", tr("Play videos through my Google account") + " bot login conta account bloqueio", advanced = true) {
             val signedIn = app.account.view.collectAsState().value.signedIn
             Toggle(tr("Play videos through my Google account"),
-                tr("With a Google account connected, every video goes only through it, as in the YouTube app. Turned off, the player plays without the account.") +
+                tr("With a Google account connected, every video goes through it first. When it can't in 10 seconds, the video plays without it. Turned off, the player plays without the account.") +
                     if (signedIn) "" else " " + tr("Connect a Google account first."),
                 !s.playerAccountOff) { b -> set { it.copy(playerAccountOff = !b) } }
         }

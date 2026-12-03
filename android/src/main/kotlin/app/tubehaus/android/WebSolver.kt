@@ -70,8 +70,7 @@ class WebSolver(private val context: Context) : JsSolver {
 
     /**
      * Perfect Tube: com o fastpre.js (o mesmo do [app.tubehaus.engine.JsSabr]) a leitura do player leva segundos em vez
-     * de passar dos 30 s do [eval], e a função do n fica pronta (window.__thFns): cada n é uma chamada, não o player
-     * inteiro de novo
+     * de passar dos 30 s do [eval]
      */
     override suspend fun load(playerJs: String): Boolean = lock.withLock {
         failed = ""
@@ -85,7 +84,7 @@ class WebSolver(private val context: Context) : JsSolver {
         val quoted = withContext(Dispatchers.Default) { JsonPrimitive(playerJs).toString() }
         val r = unquote(eval(
             "(function(){try{var o=jsc({type:'player',player:$quoted,requests:[],output_preprocessed:true});" +
-                "window.__thPre=o.preprocessed_player;try{var f={n:null,sig:null};Function('_result',o.preprocessed_player)(f);window.__thFns=f}catch(e){window.__thFns=null}" +
+                "window.__thPre=o.preprocessed_player;" +
                 "return 'ok'}catch(e){return 'error: '+e}})()",
         ))
         if (r != "ok") { if (r != null) failed = r; drop(); return@withLock false }
@@ -100,11 +99,8 @@ class WebSolver(private val context: Context) : JsSolver {
             if (sig.isNotEmpty()) add("{\"type\":\"sig\",\"challenges\":" + sig.map { JsonPrimitive(it) }.let { kotlinx.serialization.json.JsonArray(it) } + "}")
         }
         if (reqs.isEmpty()) return@withLock emptyMap()
-        // só o n: a função pronta do player (como o sabr-page faz); a assinatura e a falta dela, pelo solver inteiro
         val r = unquote(eval(
-            "(function(){var q=[${reqs.joinToString(",")}],f=window.__thFns;try{if(f&&typeof f.n==='function'&&q.every(function(x){return x.type==='n'}))" +
-                "return JSON.stringify({responses:q.map(function(x){var d={};x.challenges.forEach(function(c){d[c]=f.n(c)});return{type:'result',data:d}})})}catch(e){}" +
-                "try{return JSON.stringify(jsc({type:'preprocessed',preprocessed_player:window.__thPre,requests:q}))}catch(e){return 'error: '+e}})()",
+            "(function(){try{return JSON.stringify(jsc({type:'preprocessed',preprocessed_player:window.__thPre,requests:[${reqs.joinToString(",")}]}))}catch(e){return 'error: '+e}})()",
         ))?.takeIf { it.isNotEmpty() } ?: return@withLock null
         if (r.startsWith("error: ")) { failed = r; return@withLock null }
         runCatching {

@@ -210,8 +210,8 @@ internal val PT_BR by lazy { mapOf(
     "Expand" to "Expandir",
     // Configurações: Player, bloqueio do YouTube ("Sign in to confirm you're not a bot")
     "Play videos through my Google account" to "Tocar os vídeos pela minha conta Google",
-    "With a Google account connected, every video goes only through it, as in the YouTube app. Turned off, the player plays without the account." to
-        "Com uma conta Google conectada, todo vídeo vai só por ela, como no app do YouTube. Desligado, o player toca sem a conta.",
+    "With a Google account connected, every video goes through it first. When it can't in 10 seconds, the video plays without it. Turned off, the player plays without the account." to
+        "Com uma conta Google conectada, todo vídeo vai primeiro por ela. Se ela não conseguir em 10 segundos, o vídeo toca sem a conta. Desligado, o player toca sem a conta.",
     "YouTube refused this video through your Google account. Its answer:" to "O YouTube recusou este vídeo pela sua conta Google. A resposta dele:",
     "Connect a Google account first." to "Conecte uma conta Google antes.",
     "Player diagnostics" to "Diagnóstico do player",
